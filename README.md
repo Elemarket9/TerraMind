@@ -6,6 +6,15 @@ TerraMind is an independent scientific discovery project. Its mission is to lear
 
 > No theory is beyond questioning. No discovery is exempt from verification.
 
+## Experimental public alpha
+
+TerraMind is Apache-2.0 research software. Install the core from this checkout
+with Python 3.10+ using `python -m pip install .`, or start the autonomous
+Linux research service with `docker compose up -d`. See
+[deployment](docs/AUTONOMOUS_SERVICE.md), [release instructions](docs/RELEASE.md)
+and the [changelog](CHANGELOG.md). The alpha can generate and test candidates;
+it does not establish novel discoveries without independent validation.
+
 ## Research principles
 
 - **BARSACK:** Begin with observations rather than textbook conclusions. Preserve provenance, timestamps, calibration, units, missingness, uncertainty, and unusual readings. Raw observations are not automatically accurate.
@@ -63,6 +72,8 @@ The [CS Lab specification](docs/CS_LAB.md) begins with 2-SAT certificates, a pre
 The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed path for aggregate health surveillance, benign therapeutic research calibration, settler health modeling, **plant intelligence and agriculture**, and **ecosystems and biodiversity**. The [Plant Medicine Lab](docs/PLANT_MEDICINE_LAB.md) separately defines evidence grading for established plant-derived medicines, inert therapeutic selectivity calibration and protective review. The [Plant Water Systems lab](docs/PLANT_WATER_SYSTEMS.md) implements a bounded resource-controller design search on observed rainfall, with hypothetical plant response and conservation checks. The [Virtual Plant Worlds lab](docs/VIRTUAL_PLANT_WORLDS.md) separately tests control-system possibilities wholly inside nine hypothetical environments, without Earth observations. The other scopes remain proposals, not implemented clinical or biological discovery capabilities.
 
 ## Cross-domain research
+
+The [autonomous research service](docs/AUTONOMOUS_SERVICE.md) begins research at startup, resumes durable plans after restarts, regulates public-source acquisition and pauses at a configurable disk threshold. Deploy with `docker compose up -d --build` or the supplied systemd unit.
 
 The [discovery extensions](docs/DISCOVERY_EXTENSIONS.md) add training-only comparison of biological trait hypotheses and target-specific NASA KOI catalogue screening for previously challenged periodic dimming. The evidence gate never labels an unmatched signal a confirmed new planet.
 
