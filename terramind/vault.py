@@ -156,6 +156,14 @@ class Vault:
             from .biodiversity_records import validate
             validate(value)
             return
+        if value.get("schema") == "terramind.usgs-earthquakes.v1":
+            from .earthquakes import validate
+            validate(value)
+            return
+        if value.get("schema") == "terramind.live-empirical-report.v1":
+            from .live_empirical import validate
+            validate(value)
+            return
         if value.get("schema") == "terramind.ocean-water-level.v1":
             from .ocean_observations import validate
             validate(value)
@@ -444,7 +452,9 @@ class Vault:
         if value["schema"] == "terramind.ocean-water-level.v1":
             yield value["rows"]["sha256"]
             return
-        if value["schema"]=="terramind.ocean-sst-summary.v1":
+        if value["schema"] in ("terramind.ocean-sst-summary.v1",
+                               "terramind.usgs-earthquakes.v1",
+                               "terramind.live-empirical-report.v1"):
             return
         if value["schema"].startswith("terramind.transfer-"):
             return
@@ -540,6 +550,14 @@ class Vault:
             return manifest
         if manifest["schema"] == "terramind.biodiversity-record-count.v1":
             from .biodiversity_records import verify_links
+            verify_links(self,manifest)
+            return manifest
+        if manifest["schema"] == "terramind.usgs-earthquakes.v1":
+            from .earthquakes import verify_links
+            verify_links(self,manifest)
+            return manifest
+        if manifest["schema"] == "terramind.live-empirical-report.v1":
+            from .live_empirical import verify_links
             verify_links(self,manifest)
             return manifest
         if manifest["schema"] == "terramind.ocean-water-level.v1":

@@ -18,7 +18,7 @@ import sqlite3
 import threading
 import time
 
-from . import bio_discovery, bio_lab, online_research as online, research_cycle as cycle, research_portfolio as portfolio, worlds
+from . import bio_discovery, bio_lab, live_empirical, online_research as online, research_cycle as cycle, research_portfolio as portfolio, worlds
 from .invention import exact_int, require
 from .vault import Vault
 
@@ -38,6 +38,8 @@ class Config:
     reserve: int=512*1024**2
     models: tuple[str,...]=()
     biology: bool=True
+    online_attempts: int=3
+    empirical: bool=False
 
     def validate(self):
         require(exact_int(self.poll,5,3600) and exact_int(self.interval,3600,30*86400)
@@ -46,7 +48,9 @@ class Config:
                 and exact_int(self.rows,1,online.MAX_ROWS) and exact_int(self.timeout,2,30)
                 and exact_int(self.max_bytes,1024**2,2**63-1)
                 and exact_int(self.reserve,1024**2,2**63-1)
-                and type(self.biology) is bool,"Invalid research service budget")
+                and exact_int(self.online_attempts,1,3)
+                and type(self.biology) is bool and type(self.empirical) is bool,
+                "Invalid research service budget")
         require(len(set(self.models))==len(self.models) and all(m in worlds.registry() for m in self.models),
                 "Unknown or duplicate research model")
 
@@ -79,6 +83,12 @@ def state(vault):
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS one_active_run ON runs((1)) WHERE finished IS NULL;
                 CREATE TABLE IF NOT EXISTS biology(
+                    run_id INTEGER NOT NULL REFERENCES runs(id), name TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('PENDING','ACQUIRED','COMPLETE','FAILED')),
+                    attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL DEFAULT 0,
+                    dataset TEXT, report TEXT, error TEXT, PRIMARY KEY(run_id,name)
+                );
+                CREATE TABLE IF NOT EXISTS empirical(
                     run_id INTEGER NOT NULL REFERENCES runs(id), name TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('PENDING','ACQUIRED','COMPLETE','FAILED')),
                     attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL DEFAULT 0,
@@ -126,6 +136,9 @@ def _start(vault,db,config,now):
         if config.biology:
             db.executemany("INSERT INTO biology(run_id,name,state) VALUES(?,?,'PENDING')",
                            [(run_id,name) for name in sorted(bio_lab.SOURCES)])
+        if config.empirical:
+            db.executemany("INSERT INTO empirical(run_id,name,state) VALUES(?,?,'PENDING')",
+                           [(run_id,name) for name in sorted(live_empirical.STREAMS)])
     LOG.info("started research cycle %s",plan)
     return _active(db)
 
@@ -164,6 +177,36 @@ def _bio(vault,db,run_id,config,now):
     LOG.info("completed observational biology %s %s",name,report)
 
 
+def _empirical(vault,db,run_id,config,now):
+    job=db.execute("SELECT * FROM empirical WHERE run_id=? AND state IN ('PENDING','ACQUIRED') AND due<=? "
+                   "ORDER BY CASE state WHEN 'ACQUIRED' THEN 0 ELSE 1 END, name LIMIT 1",(run_id,now)).fetchone()
+    if not job:return
+    name=job["name"]
+    if job["state"]=="PENDING":
+        try:ref=live_empirical.acquire(vault,name,config.timeout)
+        except online.FetchError as exc:
+            count=job["attempts"]+(exc.code!="provider-cooldown")
+            failure=not exc.retryable or count>=3
+            due=now+max(config.poll,exc.retry_after,60*2**min(count,3))
+            with db:db.execute("UPDATE empirical SET state=?,attempts=?,due=?,error=? WHERE run_id=? AND name=?",
+                               ("FAILED" if failure else "PENDING",count,due,exc.code,run_id,name))
+            LOG.warning("empirical %s source %s (%s)",name,"failed" if failure else "deferred",exc.code)
+            return
+        except ValueError as exc:
+            with db:db.execute("UPDATE empirical SET state='FAILED',attempts=attempts+1,error=? WHERE run_id=? AND name=?",
+                               (str(exc)[:180],run_id,name))
+            LOG.warning("empirical %s validation failed (%s)",name,exc)
+            return
+        with db:db.execute("UPDATE empirical SET state='ACQUIRED',dataset=?,attempts=attempts+1,error=NULL WHERE run_id=? AND name=?",
+                           (ref,run_id,name))
+    else:ref=job["dataset"]
+    report=live_empirical.analyze(vault,name,ref)
+    live_empirical.replay(vault,report)
+    with db:db.execute("UPDATE empirical SET state='COMPLETE',report=?,error=NULL WHERE run_id=? AND name=?",
+                       (report,run_id,name))
+    LOG.info("completed live empirical %s %s",name,report)
+
+
 def tick(vault,db,config,now=None,stopping=None):
     config.validate()
     realtime=now is None
@@ -184,7 +227,7 @@ def tick(vault,db,config,now=None,stopping=None):
     # Each batch uses existing durable research-cycle locking and replay.
     # An interruption between these two databases is recovered by plan hash.
     with closing(cycle.advance(vault,run["plan"],local_limit=config.local_batch,online_limit=config.online_batch,
-                               attempts=1,timeout=config.timeout)) as batch:
+                               attempts=config.online_attempts,timeout=config.timeout)) as batch:
         for ref in batch:
             with db:db.execute("UPDATE runs SET checkpoint=? WHERE id=?",(ref,run["id"]))
             heartbeat(db,"RUNNING",time.time())
@@ -198,17 +241,28 @@ def tick(vault,db,config,now=None,stopping=None):
              o["progress"],o["planned"],result["failed_online_jobs"])
     if stopping and stopping():
         heartbeat(db,"STOPPING",time.time());return "STOPPING"
-    if storage_ok(vault,config):_bio(vault,db,run["id"],config,time.time() if realtime else now)
-    pending=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state IN ('PENDING','ACQUIRED')",(run["id"],)).fetchone()[0]
-    if result["complete"] and pending==0:
+    if storage_ok(vault,config):
+        _bio(vault,db,run["id"],config,time.time() if realtime else now)
+        if config.empirical and not (stopping and stopping()):
+            _empirical(vault,db,run["id"],config,time.time() if realtime else now)
+    pending_bio=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state IN ('PENDING','ACQUIRED')",(run["id"],)).fetchone()[0]
+    pending_emp=db.execute("SELECT count(*) FROM empirical WHERE run_id=? AND state IN ('PENDING','ACQUIRED')",(run["id"],)).fetchone()[0]
+    if result["complete"] and pending_bio==0 and pending_emp==0:
         for job in db.execute("SELECT * FROM biology WHERE run_id=? AND state='COMPLETE'",(run["id"],)):
             require(job["name"] in bio_lab.SOURCES and job["dataset"] and job["report"],"Incomplete biology receipt")
             bio_discovery.replay(vault,job["report"])
             report=vault.manifest(job["report"])
             require(report["dataset"]==job["dataset"] and vault.manifest(job["dataset"])["name"]==job["name"],
                     "Biology receipt provenance mismatch")
-        failed=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state='FAILED'",(run["id"],)).fetchone()[0]
-        outcome="COMPLETE_WITH_SOURCE_FAILURES" if failed or result["failed_online_jobs"] else "COMPLETE"
+        for job in db.execute("SELECT * FROM empirical WHERE run_id=? AND state='COMPLETE'",(run["id"],)):
+            require(job["name"] in live_empirical.STREAMS and job["dataset"] and job["report"],"Incomplete empirical receipt")
+            live_empirical.replay(vault,job["report"])
+            report=vault.manifest(job["report"])
+            require(report["dataset"]==job["dataset"] and report["stream"]==job["name"],
+                    "Empirical receipt provenance mismatch")
+        failed_bio=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state='FAILED'",(run["id"],)).fetchone()[0]
+        failed_emp=db.execute("SELECT count(*) FROM empirical WHERE run_id=? AND state='FAILED'",(run["id"],)).fetchone()[0]
+        outcome="COMPLETE_WITH_SOURCE_FAILURES" if failed_bio or failed_emp or result["failed_online_jobs"] else "COMPLETE"
         with db:db.execute("UPDATE runs SET finished=?,outcome=? WHERE id=?",(time.time() if realtime else now,outcome,run["id"]))
         heartbeat(db,"WAITING",time.time())
         LOG.info("cycle %s %s",run["id"],outcome)
@@ -219,7 +273,7 @@ def tick(vault,db,config,now=None,stopping=None):
 
 def status(vault):
     path=vault.root/DB
-    if not path.exists():return {"service":"NOT_STARTED","run":None,"biology":[]}
+    if not path.exists():return {"service":"NOT_STARTED","run":None,"biology":[],"empirical":[]}
     db=sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=5)
     db.row_factory=sqlite3.Row
     try:
@@ -228,8 +282,11 @@ def status(vault):
         heart=db.execute("SELECT * FROM heart WHERE id=1").fetchone()
         row=db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
         jobs=db.execute("SELECT * FROM biology WHERE run_id=? ORDER BY name",(row["id"],)).fetchall() if row else []
+        has_emp=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='empirical'").fetchone()
+        emp=db.execute("SELECT * FROM empirical WHERE run_id=? ORDER BY name",(row["id"],)).fetchall() if (row and has_emp) else []
         return {"service":heart["state"] if heart else "STARTING","heartbeat":heart["at"] if heart else None,
-                "run":dict(row) if row else None,"biology":[dict(job) for job in jobs]}
+                "run":dict(row) if row else None,"biology":[dict(job) for job in jobs],
+                "empirical":[dict(job) for job in emp]}
     finally:db.close()
 
 
@@ -255,14 +312,20 @@ def main(argv=None):
     parser.add_argument("--once",action="store_true",help="Run one immediate bounded research batch and exit")
     parser.add_argument("--status",action="store_true",help="Read durable service state; no network")
     parser.add_argument("--healthcheck",action="store_true",help="Check service heartbeat; no network")
+    parser.add_argument("--metrics",action="store_true",help="Export operational metrics; no network")
+    parser.add_argument("--metrics-format",choices=("prom","json"),default="prom")
+    parser.add_argument("--dossier",action="store_true",help="Generate offline Discovery Dossier; no network")
+    parser.add_argument("--dossier-format",choices=("md","json"),default="md")
     for flag,env,default in (
         ("poll","TERRAMIND_POLL_SECONDS",30),("interval","TERRAMIND_CYCLE_SECONDS",86400),
         ("local-batch","TERRAMIND_LOCAL_BATCH",2),("online-batch","TERRAMIND_ONLINE_BATCH",2),
+        ("online-attempts","TERRAMIND_ONLINE_ATTEMPTS",3),
         ("rows","TERRAMIND_METADATA_ROWS",3),("timeout","TERRAMIND_TIMEOUT_SECONDS",15),
         ("max-bytes","TERRAMIND_MAX_VAULT_BYTES",20*1024**3),("reserve","TERRAMIND_RESERVE_BYTES",512*1024**2)):
         parser.add_argument("--"+flag,type=int,default=os.environ.get(env,default))
     parser.add_argument("--models",nargs="+",default=[])
     parser.add_argument("--no-biology",action="store_true")
+    parser.add_argument("--no-empirical",action="store_true")
     a=parser.parse_args(argv)
     os.umask(0o077)
     vault=Vault(a.vault)
@@ -270,7 +333,18 @@ def main(argv=None):
         return 0 if healthy(vault,a.poll) else 1
     if a.status:
         print(json.dumps(status(vault),indent=2));return 0
-    config=Config(a.poll,a.interval,a.local_batch,a.online_batch,a.rows,a.timeout,a.max_bytes,a.reserve,tuple(a.models),not a.no_biology)
+    if a.metrics:
+        from . import dossier
+        m=dossier.metrics(vault)
+        print(json.dumps(m,indent=2) if a.metrics_format=="json" else dossier.render_prometheus(m),end="" if a.metrics_format=="prom" else "\n")
+        return 0
+    if a.dossier:
+        from . import dossier
+        d=dossier.build(vault)
+        print(json.dumps(d,indent=2) if a.dossier_format=="json" else dossier.render_markdown(d))
+        return 0
+    config=Config(a.poll,a.interval,a.local_batch,a.online_batch,a.rows,a.timeout,a.max_bytes,a.reserve,
+                  tuple(a.models),not a.no_biology,a.online_attempts,not a.no_empirical)
     config.validate()
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
     stop=threading.Event()

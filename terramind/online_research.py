@@ -295,7 +295,8 @@ def fetch(job,timeout,limit):
     endpoints={"crossref":CROSSREF,"datacite":DATACITE,
                "coops":"https://api.tidesandcurrents.noaa.gov/api/prod/datagetter",
                "gbif":"https://api.gbif.org/v1/occurrence/search",
-               "koi":"https://exoplanetarchive.ipac.caltech.edu/TAP/sync"}
+               "koi":"https://exoplanetarchive.ipac.caltech.edu/TAP/sync",
+               "usgs":"https://earthquake.usgs.gov/fdsnws/event/1/query"}
     require(job.get("provider") in endpoints,"Unapproved online provider")
     allowed,actual=urlsplit(endpoints[job["provider"]]),urlsplit(url)
     require(actual.scheme=="https" and actual.netloc==allowed.netloc and
@@ -304,6 +305,9 @@ def fetch(job,timeout,limit):
     if job["provider"]=="gbif":
         from .biodiversity_records import request_year
         request_year(url)
+    if job["provider"]=="usgs":
+        from .earthquakes import request_params
+        request_params(url)
     if job["provider"]=="koi":
         from .planet_catalog import url as koi_url
         query=parse_qs(actual.query)
