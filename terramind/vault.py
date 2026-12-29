@@ -170,6 +170,21 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.lightning.v1","terramind.scene-context.v1"):
+            lightning=value["schema"]=="terramind.lightning.v1"
+            rows=value.get("rows")
+            groups=[[value.get("source_acquisition")]] if lightning else [value.get("rasters"),value.get("lightning")]
+            bounds=[1] if lightning else [16,60]
+            if (not isinstance(rows,dict) or not isinstance(rows.get("sha256"),str)
+                    or not SHA256.fullmatch(rows["sha256"]) or type(rows.get("count")) is not int
+                    or not 0<=rows["count"]<=6_000_000
+                    or any(not isinstance(g,list) or not 1<=len(g)<=n
+                           or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in g)
+                           or len(set(g))!=len(g) for g,n in zip(groups,bounds))
+                    or value.get("algorithm")!=("goes-glm-l2-flash.v1" if lightning else "barsack.glm-abi-scene-context.v1")
+                    or value.get("platform") not in ("G16","G17","G18","G19")):
+                raise IntegrityError("Invalid GLM research manifest")
+            return
         if value.get("schema") in ("terramind.temporal.v1", "terramind.association.v1"):
             temporal = value["schema"] == "terramind.temporal.v1"
             descriptor = value.get("rows" if temporal else "pairs")
@@ -259,6 +274,9 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.lightning.v1","terramind.scene-context.v1"):
+            yield value["rows"]["sha256"]
+            return
         if value["schema"] in ("terramind.temporal.v1","terramind.association.v1"):
             yield value["rows" if value["schema"]=="terramind.temporal.v1" else "pairs"]["sha256"]
             return
@@ -303,6 +321,29 @@ class Vault:
                             or raster["grid_identity"]!=manifest.get("grid_identity")
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
+                    self.verify(ref)
+        if manifest["schema"] in ("terramind.lightning.v1","terramind.scene-context.v1"):
+            if self.verify_blob(manifest["rows"]["sha256"])>64*1024*1024:
+                raise IntegrityError("GLM research artifact exceeds size bound")
+            if len(self.get(manifest["rows"]["sha256"]).splitlines())!=manifest["rows"]["count"]:
+                raise IntegrityError("GLM research artifact row count mismatch")
+            if manifest["schema"]=="terramind.lightning.v1":
+                source=self.manifest(manifest["source_acquisition"])
+                if source["schema"]!="terramind.acquisition.v1" or source["provider"]!="NOAA-GOES":
+                    raise IntegrityError("GLM source acquisition mismatch")
+                self.verify(manifest["source_acquisition"])
+            else:
+                for ref in manifest["rasters"]:
+                    source=self.manifest(ref)
+                    if (source["schema"]!="terramind.raster.v1"
+                            or source["grid_identity"]!=manifest.get("grid_identity")
+                            or source["grid"]["platform"]!=manifest["platform"]):
+                        raise IntegrityError("ABI context source mismatch")
+                    self.verify(ref)
+                for ref in manifest["lightning"]:
+                    source=self.manifest(ref)
+                    if source["schema"]!="terramind.lightning.v1" or source["platform"]!=manifest["platform"]:
+                        raise IntegrityError("GLM context source mismatch")
                     self.verify(ref)
         if manifest["schema"] in ("terramind.temporal.v1","terramind.association.v1"):
             temporal = manifest["schema"] == "terramind.temporal.v1"

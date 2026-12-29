@@ -64,6 +64,32 @@ class GoesQuery:
         return self.base+"?"+urlencode(query)
 
 
+@dataclass(frozen=True)
+class GoesGlmQuery:
+    satellite: int
+    hour: str
+    limit: int = 20
+    page_size: int = 20
+    max_pages: int = 10
+    product: str = "GLM-L2-LCFA"
+
+    def validate(self):
+        if self.product != "GLM-L2-LCFA":
+            raise ValueError("Unsupported GLM product")
+        return GoesQuery(self.satellite,self.hour,"F",1,6,self.limit,self.page_size,self.max_pages).validate()
+
+    @property
+    def base(self):
+        return f"https://noaa-goes{self.satellite}.s3.amazonaws.com/"
+
+    def prefix(self):
+        time=self.validate()
+        return f"GLM-L2-LCFA/{time.year}/{time.timetuple().tm_yday:03d}/{time.hour:02d}/OR_GLM-L2-LCFA_G{self.satellite}_"
+
+    def url(self,token=None):
+        return GoesQuery.url(self,token)
+
+
 def fetch_goes(url):
     request=Request(url,headers={"User-Agent":"TerraMind/0.5 public NOAA catalog discovery",
                                  "Accept":"application/xml","Accept-Encoding":"identity"})
@@ -104,7 +130,7 @@ def parse_goes_page(raw,query):
             raise ValueError("Invalid GOES catalog object size")
         records.append({"provider":"NOAA-GOES","id":key,"name":key.rsplit("/",1)[-1],
                         "revision":etag,"size_reported":int(size),"satellite":query.satellite,
-                        "sector":query.sector,"band":query.band,"access":"public_bucket",
+                        **({"product":query.product} if isinstance(query,GoesGlmQuery) else {"sector":query.sector,"band":query.band}),"access":"public_bucket",
                         "download_candidates":[query.base+quote(key,safe="/")]})
     truncated=root.findtext("s:IsTruncated",namespaces=S3_NS)
     if truncated not in ("true","false"):
@@ -149,7 +175,7 @@ def discover_goes(vault,query,fetch=fetch_goes):
 
 
 def replay_goes_catalog(vault,manifest):
-    query=GoesQuery(**manifest["query"]);query.validate()
+    query=(GoesGlmQuery if "product" in manifest["query"] else GoesQuery)(**manifest["query"]);query.validate()
     index={}
     for ref in manifest["pages"]:
         page=vault.manifest(ref)

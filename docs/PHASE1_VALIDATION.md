@@ -164,3 +164,23 @@ Fixed association intervals [2000-01-01, 2020-01-01) and [2020-01-01, 2026-01-01
 No persistent, independently validated association or scientific law is
 established; sparse holdout coverage and common provider matter. Exact daily
 date alignment is not validated simultaneity or geographic overlap.
+
+## Heterogeneous GOES ABI + GLM scene context (2026-12-29)
+
+Reused the six real aligned NOAA GOES-19 ABI C13 mesoscale scenes.
+Discovered 18 actual GLM L2 LCFA files on the same public platform during
+2025-07-19 12:00–12:06 UTC, archived catalog pages and fetched all 18 using the
+native durable Harvester. Catalog address:
+`250030d01f909291de4818dc543ff2e16623d22083a5a57a4742c0386832970c`.
+
+GLM decoder produced 4,955 product-local flash records, 4,611 usable and
+344 excluded by native quality or validity rules. Exact contained-interval
+matching to the six ABI scenes excluded 4,108 usable records outside scan
+times and 498 outside the nominal native scene footprint. Five records
+matched good-quality radiance cells (not five discoveries). The independent
+PROJ 3.7.2 Python binding check on 4,611 usable centroids agreed within
+9.53e-15 radians for the nominal ellipsoid transformation. It does not
+certify GLM cloud-height/parallax or exact per-pixel scan timing.
+
+Scene-context address:
+`3c6b0cf27accfaff666bab01f1fe215455d6a8455fceebcfc03ee1ec0c5b3c42`.

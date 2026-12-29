@@ -24,6 +24,8 @@ from scientific learning methods.
 | Prior-year seasonal analog median/MAD with leap alignment | `analyze-temporal` |
 | Multiscale disjoint-window residual median shifts | `analyze-temporal` |
 | Exact calendar-date join, tie-aware Spearman and chronological holdout support | `associate-temporal`, `replay-temporal` |
+| GLM native flash quality, interval and centroid decoding | `decode-glm` |
+| Geostationary forward projection and bounded native-cell context join | `join-scene`, `replay-lightning` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -31,7 +33,7 @@ accuracy, new scientific law or distributed training is claimed.
 
 ## Subsequent algorithms (research roadmap, not implemented stubs)
 
-- **BARSACK**: heterogeneous spatiotemporal source alignment, calibrated change-point
+- **BARSACK**: cross-platform footprint and per-pixel time alignment, calibrated change-point
   inference, irregular time-series alignment, spatial neighborhood consistency,
   calibrated missing-data and sensor-quality analysis.
 - **GENESIS**: contrastive/self-supervised representation learning, clustering,

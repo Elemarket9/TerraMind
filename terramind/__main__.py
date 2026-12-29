@@ -67,6 +67,17 @@ def main(argv=None) -> int:
     goes.add_argument("--limit",type=int,default=10)
     goes.add_argument("--page-size",type=int,default=20)
     goes.add_argument("--max-pages",type=int,default=10)
+    glm=sub.add_parser("discover-glm",help="Discover public NOAA GOES GLM L2 lightning products")
+    glm.add_argument("satellite",type=int,choices=(16,17,18,19))
+    glm.add_argument("--hour",required=True)
+    glm.add_argument("--limit",type=int,default=20)
+    glm.add_argument("--page-size",type=int,default=20)
+    glm.add_argument("--max-pages",type=int,default=10)
+    sub.add_parser("decode-glm",help="Decode NOAA GLM native flash observations").add_argument("address")
+    match_scene=sub.add_parser("join-scene",help="Match GLM flash intervals and nominal centroids to ABI scenes")
+    match_scene.add_argument("--rasters",nargs="+",required=True)
+    match_scene.add_argument("--lightning",nargs="+",required=True)
+    sub.add_parser("replay-lightning",help="Replay native GLM or heterogeneous scene context").add_argument("address")
     sub.add_parser("decode-goes",help="Decode verified NOAA GOES native radiance").add_argument("address")
     sub.add_parser("replay-raster",help="Reproduce packed and calibrated raster from original NetCDF").add_argument("address")
     raster_analysis=sub.add_parser("analyze-raster",help="Find past-only temporal radiance candidates and spatial groups")
@@ -154,6 +165,18 @@ def main(argv=None) -> int:
                 from .goes import GoesQuery,discover_goes
                 print(discover_goes(vault,GoesQuery(args.satellite,args.hour,args.sector,args.band,
                                                    args.mode,args.limit,args.page_size,args.max_pages)))
+            case "discover-glm":
+                from .goes import GoesGlmQuery,discover_goes
+                print(discover_goes(vault,GoesGlmQuery(args.satellite,args.hour,args.limit,args.page_size,args.max_pages)))
+            case "decode-glm":
+                from .lightning import decode_glm
+                print(decode_glm(vault,args.address))
+            case "join-scene":
+                from .lightning import join_scene
+                print(join_scene(vault,args.rasters,args.lightning))
+            case "replay-lightning":
+                from .lightning import replay_lightning
+                print("Reproduced:",replay_lightning(vault,args.address))
             case "decode-goes":
                 from .goes import decode_goes
                 print(decode_goes(vault,args.address))
