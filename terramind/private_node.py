@@ -17,7 +17,7 @@ ingest-ghcn ingest-ghcn-harvest verify manifest observations replay
 queue-status catalog-entries replay-catalog decode-glm join-scene
 replay-lightning decode-goes replay-raster analyze-raster replay-raster-analysis
 analyze analysis-results replay-analysis analyze-temporal associate-temporal
-replay-temporal eagle-eye-plan eagle-eye-run eagle-eye-results eagle-eye-replay eagle-eye-sky eagle-eye-sky-results eagle-eye-blindspots decode-solar replay-solar register-challenge challenge
+replay-temporal eagle-eye-plan eagle-eye-run eagle-eye-results eagle-eye-replay eagle-eye-sky eagle-eye-sky-results eagle-eye-blindspots eagle-eye-tess eagle-eye-tess-results decode-solar replay-solar register-challenge challenge
 replay-challenge decode-kepler replay-kepler discover-dimming replay-dimming
 challenge-dimming replay-dimming-challenge dream-propose replay-dream
 dream-challenge replay-dream-challenge oracle-fit oracle-evaluate oracle-issue

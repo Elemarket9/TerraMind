@@ -228,3 +228,6 @@ __marimo__/
 harvester/build/
 
 .venv-satellite/
+
+# Dedicated astronomical archive survey state
+.terramind-sky/

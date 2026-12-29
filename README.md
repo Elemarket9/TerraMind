@@ -113,3 +113,7 @@ Every node runs independently on an ordinary PC without a required cloud provide
 This is a public research project, currently at the **Phase 1 foundation/development** stage, not a trained model or operational warning system. Research code, reproducible experiments, evaluation results and openly licensed artifacts are intended to be available to the community. Contributions should include evidence, tests, clear limitations and replication instructions. Disagreements are welcome when testable and evidence-based.
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+### Autonomous EAGLE EYE sky survey
+
+Run the bounded, restartable Kepler/TESS archive worker using [the sky-survey deployment guide](docs/SKY_WATCH.md).
