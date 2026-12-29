@@ -23,8 +23,8 @@ TRACE_LIMIT=16*1024*1024
 
 
 def registry():
-    from . import physics_world, earth_world
-    return {physics_world.MODEL:physics_world, earth_world.MODEL:earth_world}
+    from . import physics_world, earth_world, math_world
+    return {physics_world.MODEL:physics_world, earth_world.MODEL:earth_world, math_world.MODEL:math_world}
 
 
 def model(name):
