@@ -61,7 +61,7 @@ def refs(value, cap=16):
 
 
 def parse_timestamp(x):
-    if not text(x, 40):
+    if not text(x, 40) or "Z" in x[:-1]:
         raise ValueError("Invalid timestamp")
     # Python 3.10 does not accept the ISO 8601 UTC Z suffix natively.
     value = datetime.fromisoformat(x[:-1] + "+00:00" if x.endswith("Z") else x)
