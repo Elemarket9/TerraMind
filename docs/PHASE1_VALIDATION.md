@@ -261,3 +261,45 @@ recorded (primary passes; DATASUM absent); exact official mirror byte
 agreement is not a valid provider checksum or an independent observation.
 The example reacquires a known signal. It does not certify exoplanet
 discovery, statistical confidence, or GENESIS Phase 2 completion.
+
+## DREAM — automatic model generation and competing evidence (2026-12-29)
+
+DREAM applies a fixed candidate grammar to two real targets; no generated
+observation values enter these experiments.
+
+**Known TrES-2 benchmark:** reuse native Kepler Q2, Q3 and Q5 data from
+GENESIS. Fitting prefix 2,445 samples, internal validation 1,070. Generated
+18 models (constant, linear, harmonic and dimming); validation selects
+a dimming box with period 2.4705262 days, 0.06-day duration. An independently
+replayed challenge on later calibrated prefixes and evaluation suffixes
+finds the frozen selected model beats simple and phase-shift controls on
+both SAP and PDC, with no materially better competing frozen model.
+It estimates relative RMSE improvements over best simple baseline of
+67.7% / 24.4% (Q3 PDC/SAP), 51.8% / 9.8% (Q5 PDC/SAP).
+Coverage 77.8% and 83.0%; 12,320 evaluation-prediction rows across the
+two processing channels, not independent observations.
+Proposal `785b367a0aa24ab33a44c0eaa2e511bb3e74ac54fe6431e4edbb0893b2e3b523`;
+report `20bf140fe2ce9bc41e8880cfdc8e5c9f5f352acd1805d1dca2da380547826957`,
+verdict `survives_registered_checks`.
+
+**Distant AGN KIC 9650712:** native MAST Q11, Q12 and Q13 FITS files
+acquired alongside their byte-identical public S3 archive copies.
+4,754, 4,044 and 4,421 native rows (13,219 total). Failed provider FITS
+checksum cards remain recorded. Q11 SAP used for proposal: 2,724 fit,
+988 internal validation samples. 15 valid candidates and 3 rejected
+candidates. The simple linear model won internal validation; no
+short periodic alternative was selected. Q12 and Q13 acquired after
+the proposal was frozen. The selected linear model itself failed the
+Q13 holdout comparison; e.g., Q13 PDC selected RMSE 0.05782 vs a
+constant model 0.01755. DREAM records `nonperiodic_selection_challenged`
+instead of forcing a periodic law or choosing a new winner on the holdout.
+Decoded source manifests
+`db800c09538520e862c3a5f7bca1dccafdd0ff15de9e9b8ad1d6f79aabc3b561`,
+`fa685c59ca214b98d182b4eaf5e353e99602f8715e3b46b9c89896b70965b716`,
+`9da3e2cf778027b70ff9ac0a8b008fff8f1b5c5f2bff7172fe9f0cd85455d678`.
+Proposal `9247c43f7dab83ecfdb716121c355f2ced4294abb2a42ae34e8bb1199ac3db0c`;
+final report `a1761844a32db063e9863435cc5075ee456528d94c59d571df43d0e59d2bd3d6`.
+This bounded 0.2–15 day nominal-photometry experiment is not a
+refutation of the published proposed ~44-day QPO, nor a new AGN
+physical explanation. Further independent data and red-noise-aware
+evaluation are needed.

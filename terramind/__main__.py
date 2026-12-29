@@ -146,6 +146,21 @@ def main(argv=None) -> int:
     dimcheck.add_argument("--minimum-margin",type=float,default=0.0001)
     dimcheck.add_argument("--minimum-coverage",type=float,default=0.5)
     sub.add_parser("replay-dimming-challenge",help="Replay frozen ephemeris challenge").add_argument("address")
+    dream=sub.add_parser("dream-propose",help="Learn and compare competing photometric models")
+    dream.add_argument("training")
+    dream.add_argument("--min-period",type=float,default=0.2)
+    dream.add_argument("--max-period",type=float,default=15.)
+    dream.add_argument("--grid-points",type=int,default=12000)
+    dream.add_argument("--fit-fraction",type=float,default=0.7)
+    dream.add_argument("--channel",choices=("pdc","sap"),default="pdc")
+    sub.add_parser("replay-dream",help="Replay automatic candidate generation").add_argument("address")
+    dreamcheck=sub.add_parser("dream-challenge",help="Challenge frozen competing models on later observations")
+    dreamcheck.add_argument("proposal")
+    dreamcheck.add_argument("holdouts",nargs="+")
+    dreamcheck.add_argument("--calibration-fraction",type=float,default=0.15)
+    dreamcheck.add_argument("--minimum-improvement",type=float,default=0.05)
+    dreamcheck.add_argument("--minimum-coverage",type=float,default=0.5)
+    sub.add_parser("replay-dream-challenge",help="Replay all DREAM evidence").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -293,6 +308,18 @@ def main(argv=None) -> int:
             case "replay-dimming-challenge":
                 from .astronomy import replay_dimming_challenge
                 print("Reproduced:",replay_dimming_challenge(vault,args.address))
+            case "dream-propose":
+                from .dream import propose
+                print(propose(vault,args.training,args.min_period,args.max_period,args.grid_points,args.fit_fraction,args.channel))
+            case "replay-dream":
+                from .dream import replay_proposal
+                print("Reproduced:",replay_proposal(vault,args.address))
+            case "dream-challenge":
+                from .dream import challenge
+                print(challenge(vault,args.proposal,args.holdouts,args.calibration_fraction,args.minimum_improvement,args.minimum_coverage))
+            case "replay-dream-challenge":
+                from .dream import replay_challenge
+                print("Reproduced:",replay_challenge(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

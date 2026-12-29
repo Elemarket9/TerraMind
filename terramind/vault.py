@@ -170,6 +170,20 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.dream-proposal.v1","terramind.dream-challenge.v1"):
+            proposal=value["schema"]=="terramind.dream-proposal.v1"
+            rows=value.get("periodogram" if proposal else "predictions")
+            holdouts=value.get("holdouts")
+            if not proposal and (not isinstance(holdouts,list) or not 1<=len(holdouts)<=8):
+                raise IntegrityError("Invalid DREAM holdouts")
+            refs=[value.get("training")] if proposal else [value.get("proposal"),*holdouts]
+            if (not isinstance(rows,dict) or not isinstance(rows.get("sha256"),str) or not SHA256.fullmatch(rows["sha256"])
+                    or type(rows.get("count")) is not int or not 0<=rows["count"]<=500000
+                    or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in refs)
+                    or len(set(refs))!=len(refs)
+                    or value.get("algorithm")!=("dream.competing-photometry.v1" if proposal else "challenger.dream-holdout.v1")):
+                raise IntegrityError("Invalid DREAM research manifest")
+            return
         if value.get("schema") in ("terramind.kepler.v1","terramind.dimming-hypothesis.v1","terramind.dimming-challenge.v1"):
             kind=value["schema"]
             descriptor=value.get({"terramind.kepler.v1":"rows","terramind.dimming-hypothesis.v1":"periodogram","terramind.dimming-challenge.v1":"events"}[kind])
@@ -315,6 +329,9 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.dream-proposal.v1","terramind.dream-challenge.v1"):
+            yield value["periodogram" if value["schema"]=="terramind.dream-proposal.v1" else "predictions"]["sha256"]
+            return
         if value["schema"] in ("terramind.kepler.v1","terramind.dimming-hypothesis.v1","terramind.dimming-challenge.v1"):
             yield value[{"terramind.kepler.v1":"rows","terramind.dimming-hypothesis.v1":"periodogram","terramind.dimming-challenge.v1":"events"}[value["schema"]]]["sha256"]
             return
@@ -371,6 +388,17 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"] in ("terramind.dream-proposal.v1","terramind.dream-challenge.v1"):
+            proposal=manifest["schema"]=="terramind.dream-proposal.v1"
+            desc=manifest["periodogram" if proposal else "predictions"]
+            if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:
+                raise IntegrityError("DREAM artifact count or bound mismatch")
+            refs=[(manifest["training"],"terramind.kepler.v1")] if proposal else [(manifest["proposal"],"terramind.dream-proposal.v1"),*[(ref,"terramind.kepler.v1") for ref in manifest["holdouts"]]]
+            for ref,expected in refs:
+                source=self.manifest(ref)
+                if source["schema"]!=expected:
+                    raise IntegrityError("DREAM input schema mismatch")
+                self.verify(ref)
         if manifest["schema"] in ("terramind.kepler.v1","terramind.dimming-hypothesis.v1","terramind.dimming-challenge.v1"):
             kind=manifest["schema"]
             desc=manifest[{"terramind.kepler.v1":"rows","terramind.dimming-hypothesis.v1":"periodogram","terramind.dimming-challenge.v1":"events"}[kind]]
