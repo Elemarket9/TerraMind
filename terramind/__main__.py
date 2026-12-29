@@ -196,6 +196,25 @@ def main(argv=None) -> int:
     symcheck.add_argument("--minimum-improvement",type=float,default=0.05)
     symcheck.add_argument("--minimum-coverage",type=float,default=0.7)
     sub.add_parser("replay-formula-challenge",help="Replay formula challenge").add_argument("address")
+    retrain=sub.add_parser("evolution-retrain",help="Create a later research model candidate")
+    retrain.add_argument("incumbent");retrain.add_argument("source")
+    for field in ("fit-start","fit-end","selection-end","calibration-end"):
+        retrain.add_argument("--"+field,required=True)
+    assess=sub.add_parser("evolution-assess",help="Compare candidate and incumbent on matched later outcomes")
+    assess.add_argument("incumbent");assess.add_argument("candidate");assess.add_argument("source")
+    assess.add_argument("--start",required=True);assess.add_argument("--end",required=True)
+    assess.add_argument("--minimum",type=int,default=90)
+    assess.add_argument("--minimum-coverage",type=float,default=0.7)
+    assess.add_argument("--minimum-gain",type=float,default=0.02)
+    assess.add_argument("--maximum-score-regression",type=float,default=0.05)
+    assess.add_argument("--minimum-interval-coverage",type=float,default=0.8)
+    sub.add_parser("replay-evolution",help="Replay model assessment").add_argument("address")
+    sub.add_parser("evolution-init",help="Initialize local research model registry").add_argument("model")
+    ap=sub.add_parser("evolution-apply",help="Record evidence-gated local research promotion or rejection")
+    ap.add_argument("assessment");ap.add_argument("--expected-head",required=True)
+    rb=sub.add_parser("evolution-rollback",help="Append rollback to prior local research model")
+    rb.add_argument("--expected-head",required=True);rb.add_argument("--reason",required=True)
+    sub.add_parser("evolution-status",help="Inspect local versioned research events")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -384,6 +403,28 @@ def main(argv=None) -> int:
             case "replay-formula-challenge":
                 from .symbolic import replay_challenge
                 print("Reproduced:",replay_challenge(vault,args.address))
+            case "evolution-retrain":
+                from .evolution import retrain
+                print(retrain(vault,args.incumbent,args.source,args.fit_start,args.fit_end,args.selection_end,args.calibration_end))
+            case "evolution-assess":
+                from .evolution import assess
+                print(assess(vault,args.incumbent,args.candidate,args.source,args.start,args.end,args.minimum,
+                             args.minimum_coverage,args.minimum_gain,args.maximum_score_regression,args.minimum_interval_coverage))
+            case "replay-evolution":
+                from .evolution import replay_assessment
+                print("Reproduced:",replay_assessment(vault,args.address))
+            case "evolution-init":
+                from .evolution import ResearchRegistry
+                print(json.dumps(ResearchRegistry(vault).initialize(args.model),indent=2))
+            case "evolution-apply":
+                from .evolution import ResearchRegistry
+                print(json.dumps(ResearchRegistry(vault).apply(args.expected_head,args.assessment),indent=2))
+            case "evolution-rollback":
+                from .evolution import ResearchRegistry
+                print(json.dumps(ResearchRegistry(vault).rollback(args.expected_head,args.reason),indent=2))
+            case "evolution-status":
+                from .evolution import ResearchRegistry
+                print(json.dumps(ResearchRegistry(vault).status(),indent=2))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

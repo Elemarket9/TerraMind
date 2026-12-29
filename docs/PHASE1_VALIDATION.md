@@ -391,3 +391,34 @@ challenge `e0ea331aa6b7fc962d67cfcd28fbd037dc8abc65e8296552c543e29dc016500b`.
 Controlled test fixtures also verify recovery of a nonlinear quadratic
 formula, syntax canonicalization, protected numeric operations, abstention,
 and no lookahead. Not claimed as an empirical discovery.
+
+## EVOLUTION — actual candidate version rejection (2026-12-29)
+
+Reykjavik GHCN daily TMAX incumbent is the earlier ORACLE model
+`ed15ea555b34ad51b72325e4bab6219530e264ecf340e8e0a86bbfe434b7c5a1`.
+Retrained candidate on 2015–2021 fitting, 2021–2023 selection,
+2023–2026 calibration; candidate
+`9e5151c04f0c3c02709c5208e0ed13da5550b650b40d52443cc7efc657b30bfb`.
+Later comparison [2026-01-01, 2026-11-01), never used in the previous
+ORACLE benchmark [2020,2026). Both models independently replayed on
+original observations. Fixed 2% MAE gain required across all horizons.
+
+| Horizon | Matched | Incumbent MAE °C | Candidate MAE °C | Persistence MAE °C |
+| --- | ---: | ---: | ---: | ---: |
+| 1 day | 303 | 1.464 | 1.473 | 1.546 |
+| 7 days | 297 | 2.247 | 2.252 | 2.592 |
+| 30 days | 274 | 2.204 | 2.184 | 3.588 |
+
+Interval score, coverage, half-interval and persistence criteria pass, but
+the required 2% MAE gain is not met by any horizon. Verdict: reject.
+Assessment `978efb0351ff6adab13608dc24d5489e5b3a463431d8f85964530a7074d66c25`.
+Applied to a dedicated local research registry, initialization event
+`12757e6fcdf3ca76ba5f3b55c03c1923fb863920b6652e52501fc2809db17136`,
+then reject event
+`fbc9b9c241f6c2a2b591a69216c5b2fe420af01a661b12d3910f80cf72deeea5`.
+The active model remained the incumbent; later training alone was not
+enough to replace it. Controlled synthetic changing-regime tests verified
+a real qualifying promotion and append-only rollback, stale-head fencing,
+interval reuse prevention, insufficient-evidence rejection and immutable
+SQLite event triggers. Fixtures are not empirical observations. No
+production model or deployment changed.
