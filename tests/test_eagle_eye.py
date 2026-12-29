@@ -77,6 +77,17 @@ class EagleEyeTests(unittest.TestCase):
         self.assertIsNone(row["candidate"])
         self.assertEqual(row["observed"], 6)
 
+    def test_blindspots_account_for_gaps_and_unscored_holdout(self):
+        source = self.coastal(missing=(505, 506))
+        plan = eye.freeze(self.vault, [source], scales=(1, 4, 7))
+        ref = eye.run(self.vault, plan)
+        report = eye.blindspots(self.vault, ref)
+        row = report["streams"][0]
+        self.assertEqual(row["missing_ticks"], 2)
+        self.assertEqual(len(row["missing_ranges"]), 1)
+        self.assertGreaterEqual(row["unassessed_holdout_ticks"], 7)
+        self.assertEqual(row["assessed_holdout_ticks"] + row["unassessed_holdout_ticks"], 216)
+
     def test_sparse_and_constant_remain_unresolved(self):
         data = self.coastal(missing=tuple(range(20, 720)))
         plan = eye.freeze(self.vault, [data])
@@ -126,6 +137,8 @@ class EagleEyeTests(unittest.TestCase):
         fake = b'{"claim":"invented"}\n'
         m["evidence"] = {"sha256": self.vault.put(fake), "bytes": len(fake)}
         forged = self.vault.publish_manifest(m)
+        with self.assertRaises(IntegrityError):
+            self.vault.verify(forged)
         with self.assertRaises(IntegrityError):
             eye.replay(self.vault, forged)
         with self.assertRaises(IntegrityError):

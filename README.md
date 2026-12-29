@@ -118,3 +118,25 @@ Every node runs independently on an ordinary PC without a required cloud provide
 This is a public research project, currently at the **Phase 1 foundation/development** stage, not a trained model or operational warning system. Research code, reproducible experiments, evaluation results and openly licensed artifacts are intended to be available to the community. Contributions should include evidence, tests, clear limitations and replication instructions. Disagreements are welcome when testable and evidence-based.
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+### Autonomous EAGLE EYE sky survey
+
+Run the bounded, restartable Kepler/TESS archive worker using [the sky-survey deployment guide](docs/SKY_WATCH.md).
+
+
+### Continuous DREAM (BARSACK research loop)
+
+The [continuous DREAM service](docs/CONTINUOUS_DREAM.md) independently explores
+the registered scientific laboratories while acquisition runs separately.
+Completed Challenger verdicts seed new, immutable revisions and contrast
+experiments; duplicate hypotheses do not count as progress. Each isolated
+laboratory has its own durable frontier, replayable evidence and budget.
+
+
+### Virtual Preclinical Lab
+
+The [reference cohort qualification lab](docs/VIRTUAL_PRECLINICAL_LAB.md)
+adds a separately versioned, independently verified experimental lane with
+paired control/marker cohorts in human-study and animal-study reference
+contexts. It runs with DREAM and clearly distinguishes computational model
+verification from external biological or clinical validation.

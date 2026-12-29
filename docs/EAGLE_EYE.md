@@ -94,6 +94,49 @@ warnings. Controlled injection tests separately demonstrate that coherent
 subthreshold shifts can survive the screen and that a contradictory holdout
 rejects a training-only lag. The original provider files are not committed.
 
+## Evidence-first sky surveillance and blind-spot audit
+
+A content hash proves that bytes have not changed, not that a scientific
+conclusion is valid. The Vault now recomputes every EAGLE EYE report directly
+from its source manifests and frozen plan before accepting it as verified.
+Historical report addresses remain unchanged.
+
+Inspect exact missing and unassessed ranges, including the incomplete trailing
+holdout block:
+
+```bash
+python -m terramind --vault /path/to/vault eagle-eye-blindspots REPORT_HASH
+```
+
+A missing or unscored interval is unknown, never evidence of absence.
+
+The sky shortlist takes the existing train-only GENESIS period hypothesis
+(up to five independent periodogram peaks), a replayable target-specific KOI
+catalog snapshot and two to four distinct, strictly later Kepler quarters.
+It challenges **every** frozen peak without re-fitting or ranking by the
+holdouts. The independent-of-BLS local-event median test compares PDC and SAP
+channels, phase-shifted controls, odd/even event depths, coverage and consistency
+on each later quarter. Conservative catalog matching includes 1:2 through
+1:4 harmonic aliases. All outcomes, including contradictory or insufficient
+data, remain in an immutable report.
+
+```bash
+SKY=$(python -m terramind --vault /path/to/vault eagle-eye-sky HYPOTHESIS_HASH KOI_HASH LATER_QUARTER_A LATER_QUARTER_B)
+python -m terramind --vault /path/to/vault eagle-eye-sky-results "$SKY"
+python -m terramind --vault /path/to/vault verify "$SKY"
+```
+
+Only the shortlist already found by the bounded GENESIS search is tested;
+this is not an exhaustive sky survey or multi-planet residual search.
+Unmatched survivors explicitly require new independent instruments and
+astrophysical false-positive tests. Unknown catalog periods block even that
+limited unmatched label. PDC/SAP and later Kepler quarters share an instrument
+and cannot establish independent planetary confirmation. The report retains
+event-row digests and all challenge metrics; original events are recomputable
+from the archived observations. The sky workflow is local and operator
+initiated; the existing service continues automatic coastal EAGLE EYE work.
+
+
 ## Later-evidence CHALLENGER
 
 Every archived research question can request a fixed later interval. A follow-up

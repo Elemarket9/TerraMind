@@ -80,7 +80,8 @@ class ResearchPortfolioTests(unittest.TestCase):
             ([math_world.MODEL] * 2, [1]),
             (["not-a-registered-model"], [1]),
             ([math_world.MODEL], [True]),
-            ([math_world.MODEL], list(range(25))),
+            ([math_world.MODEL], list(range(portfolio.MAX_CAMPAIGNS + 1))),
+            ([math_world.MODEL, orbit_world.MODEL], list(range(portfolio.MAX_CAMPAIGNS // 2 + 1))),
         ]:
             with self.subTest(models=models, seeds=seeds), self.assertRaises(IntegrityError):
                 portfolio.freeze(self.vault, models, seeds, TS)

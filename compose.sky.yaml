@@ -1,0 +1,32 @@
+services:
+  sky-watch:
+    build:
+      context: .
+      dockerfile: Dockerfile.sky
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 180s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: ${TERRAMIND_SKY_CPUS:-2.0}
+    mem_limit: ${TERRAMIND_SKY_MEMORY:-2g}
+    pids_limit: 128
+    command:
+      - "--poll"
+      - "${TERRAMIND_SKY_POLL_SECONDS:-60}"
+      - "--max-bytes"
+      - "${TERRAMIND_SKY_MAX_VAULT_BYTES:-21474836480}"
+    volumes:
+      - sky-vault:/var/lib/terramind-sky
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  sky-vault:

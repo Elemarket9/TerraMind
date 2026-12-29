@@ -31,7 +31,7 @@ An explicit model selection is available using `--models MODEL_A MODEL_B`;
 use `world-capabilities` for exact identifiers. Use multiple distinct seeds
 where the generator supports meaningful variation. Some generators use seeds
 only to permute a fixed population; repetitions must not be interpreted as
-independent evidence. There is a maximum of 24 campaigns per plan, and the
+independent evidence. There is a maximum of 32 campaigns per plan, and the
 default execution budget is one campaign per invocation. The normal CLI also
 supports these operations; private mode retains its separate local Vault,
 network restrictions and explicit local-only command policy.

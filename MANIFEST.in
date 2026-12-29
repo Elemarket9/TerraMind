@@ -1,4 +1,4 @@
-include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md Dockerfile compose.yaml
+include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md Dockerfile compose.yaml Dockerfile.sky compose.sky.yaml
 include requirements-*.txt
 recursive-include docs *.md
 recursive-include deploy *
