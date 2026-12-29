@@ -104,7 +104,7 @@ seasonal development, drought, heat, flood and salinity tolerance, water and
 nutrient efficiency, soil health, and food yield. Investigate protective
 mechanisms and promising non-invasive restoration or sustainable agriculture
 approaches. Plant-derived therapeutic observations remain hypotheses subject
-to the BIO-02 health evidence and safety rules; never equate a plant extract
+to the BIO-02 health evidence and safety rules; see [Plant Medicine Lab](PLANT_MEDICINE_LAB.md) for the dedicated therapeutic track. Never equate a plant extract
 or simulation with an established cure.
 
 - Candidate public observations: [NASA Earthdata](https://search.earthdata.nasa.gov/)
