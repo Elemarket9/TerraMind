@@ -64,9 +64,17 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [online research runner](docs/ONLINE_RESEARCH.md) independently queries public scientific publication and dataset metadata for every registered world, checkpoints bounded research plans, archives raw responses and replays evidence offline. Actual NOAA coastal observation retrieval is supported with a selected station and date window. Metadata discovery is not scientific confirmation.
+
+The [dedicated universe engines](docs/DEDICATED_UNIVERSE_ENGINES.md) implement typed general-relativity, quantum, cosmology and abstract marine ecosystem studies with independently checkable results.
+
+The [universe laboratories](docs/UNIVERSE_WORLDS.md) add conservative ocean mixing, inertial spacetime clocks, finite statistical matter and replayable actual NOAA coastal observations.
+
 The [research portfolio engine](docs/RESEARCH_PORTFOLIOS.md) freezes a multi-laboratory research plan, checkpoints every completed campaign, and replays the scoped results. A new natural-orbit space model compares numerical trajectories with the analytic Kepler solution.
 
 The [Mineral & Materials Lab](docs/MINERAL_MATERIALS_LAB.md) adds a broad geological research reach register, established medical-use context and a virtual protective-material design engine with mass-balance and release checks. No clinical efficacy or material validation is claimed.
+
+The [Regeneration & Ocean Lab](docs/REGENERATION_AND_OCEAN_LAB.md) adds an independently checked virtual repair-system analogy and provenance-bound NOAA marine surface temperature observations. The two evidence lanes are deliberately separate; neither establishes a regenerative treatment.
 
 ## Local-first operation
 
