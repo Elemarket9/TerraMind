@@ -64,6 +64,8 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [online research runner](docs/ONLINE_RESEARCH.md) independently queries public scientific publication and dataset metadata for every registered world, checkpoints bounded research plans, archives raw responses and replays evidence offline. Actual NOAA coastal observation retrieval is supported with a selected station and date window. Metadata discovery is not scientific confirmation.
+
 The [dedicated universe engines](docs/DEDICATED_UNIVERSE_ENGINES.md) implement typed general-relativity, quantum, cosmology and abstract marine ecosystem studies with independently checkable results.
 
 The [universe laboratories](docs/UNIVERSE_WORLDS.md) add conservative ocean mixing, inertial spacetime clocks, finite statistical matter and replayable actual NOAA coastal observations.
