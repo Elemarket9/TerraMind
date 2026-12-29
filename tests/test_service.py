@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import unittest
 import sqlite3
+import time
 
 from terramind import service, online_research as online
 from terramind.vault import Vault, canonical, IntegrityError
@@ -84,3 +85,45 @@ class ServiceTests(unittest.TestCase):
     def test_invalid_config(self):
         with self.assertRaises(IntegrityError):service.Config(poll=0).validate()
         with self.assertRaises(IntegrityError):service.Config(models=("missing",)).validate()
+
+
+    def test_health_requires_live_lock_and_private_directory(self):
+        with service.state(self.v) as db:
+            service.heartbeat(db,"RUNNING",time.time())
+            self.assertTrue(service.healthy(self.v,5))
+            service.heartbeat(db,"RUNNING",time.time()+3600)
+            self.assertFalse(service.healthy(self.v,5))
+            service.heartbeat(db,"RUNNING",time.time())
+        self.assertFalse(service.healthy(self.v,5))
+        self.v.root.chmod(0o755)
+        try:
+            with self.assertRaisesRegex(IntegrityError,"owner-only"):
+                with service.state(self.v):pass
+        finally:self.v.root.chmod(0o700)
+
+    def test_invalid_provider_payload_is_terminal(self):
+        with self.assertRaises(online.FetchError) as err:
+            service.bio_lab.acquire(self.v,"iris",fetcher=lambda *_:(b"not a valid csv",{}))
+        self.assertEqual(err.exception.code,"source-validation-failed")
+        self.assertFalse(err.exception.retryable)
+
+    def tiny_iris(self):
+        p=self.v.root/"iris.csv"
+        p.write_text("sepal_length,sepal_width,petal_length,petal_width,species\n5.1,3.5,1.4,0.2,setosa\n")
+        return service.bio_lab.ingest(self.v,"iris",p)
+
+    def test_insufficient_evidence_is_terminal_with_dataset(self):
+        ref=self.tiny_iris()
+        cfg=service.Config(poll=5,models=(MODEL,),biology=True,local_batch=1,online_batch=1,rows=1,reserve=1024**2)
+        with service.state(self.v) as db, patch.object(service.bio_lab,"acquire",return_value=ref):
+            service.tick(self.v,db,cfg,now=10000)
+            job=db.execute("SELECT * FROM biology WHERE name='iris'").fetchone()
+            self.assertEqual((job["state"],job["error"],job["dataset"]),("FAILED","insufficient-evidence",ref))
+
+    def test_integrity_error_never_downgraded(self):
+        ref=self.tiny_iris()
+        cfg=service.Config(poll=5,models=(MODEL,),biology=True,local_batch=1,online_batch=1,rows=1,reserve=1024**2)
+        with service.state(self.v) as db, patch.object(service.bio_lab,"acquire",return_value=ref), patch.object(service.bio_discovery,"discover",side_effect=IntegrityError("corrupt archive")):
+            with self.assertRaisesRegex(IntegrityError,"corrupt archive"):
+                service.tick(self.v,db,cfg,now=10000)
+            self.assertEqual(db.execute("SELECT state FROM biology WHERE name='iris'").fetchone()[0],"ACQUIRED")

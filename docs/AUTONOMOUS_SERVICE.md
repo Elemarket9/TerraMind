@@ -85,8 +85,11 @@ Default configuration:
 The service observes provider cooldowns and records public-source errors.
 Biology acquisition has at most three failed attempts per cycle, with bounded
 exponential backoff and provider-requested waiting. An active cooldown alone
-does not consume an attempt. A malformed or inconsistent research artifact
-fails closed; diagnose it from the local logs rather than bypass verification.
+does not consume an attempt. A malformed provider payload is a terminal source
+failure; valid but insufficient observations are retained and marked failed.
+A corrupt or inconsistent archived artifact still fails closed. The service
+requires its Vault root to be owned by the service user with no group or other
+permissions (use `chmod 700 PATH` for an existing directory you own).
 
 The disk budget is checked before each tick and before biology work. It is
 a **soft** threshold; work inside a bounded batch can cross it, so provision
@@ -97,7 +100,7 @@ is available. It never deletes evidence automatically.
 The service status contains current plan/checkpoint, campaign and query counts,
 failed-source count, candidate metadata count and biology report addresses.
 A separate process can inspect it without running research. Logs report
-completion, not claims of discoveries. Healthchecks read heartbeat only;
+completion, not claims of discoveries. Healthchecks require a live service lock and a recent heartbeat;
 a lengthy science batch can be slower than a heartbeat threshold if the
 operator increases batch limits substantially.
 
