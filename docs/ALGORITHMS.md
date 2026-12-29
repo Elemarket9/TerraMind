@@ -43,6 +43,8 @@ from scientific learning methods.
 | Transactional append-only local registry, spent-evidence fencing and audited rollback | `evolution-status`, `evolution-rollback` |
 | Seeded wide nonlinear expression exploration, training-scored mutation and conceptual docket | `wild-dream`, `replay-wild` |
 | Exhaustive cold candidate screening and frozen-shortlist later confirmation | `cold-screen`, `cold-confirm` |
+| Ed25519 node identity, signed exact transitive content closure and staged peer verification | `peer-export`, `peer-import`, `peer-fetch` |
+| Explicit independent local peer replay | `peer-replay` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
