@@ -50,6 +50,10 @@ The [Invention Engine specification](docs/INVENTION_ENGINE.md) expands the resea
 
 The [DREAM WORLDS specification](docs/DREAM_WORLDS.md) defines counterfactual physical and Earth-model laboratories, mathematical proof checks, and separate empirical, simulation and first-principles evidence lanes. The [first executable physics laboratory](docs/PHYSICS_WORLDS.md) now supports immutable counterfactual worlds, independent numerical/analytic checks and scoped simulation verdicts. The [Counterfactual Earth laboratory](docs/EARTH_WORLDS.md) adds a controlled energy-balance model and explicit reference-world differences. The [Mathematical Universe](docs/MATH_WORLDS.md) establishes or refutes typed rational polynomial identities by exact arithmetic with an independent proof check. [World Evolution](docs/WORLD_EVOLUTION.md) now generates revisions from failed claims, freezes model-relative transfer predictions and selects proven or simulation-supported improvements only within their own evidence lane. No new physical law, novel theorem or climate forecast is claimed.
 
+## Virtual-to-Real research transfer
+
+The [Virtual-to-Real dossier contract](docs/VIRTUAL_TO_REAL.md) defines human-reviewed candidate transfer, explicit unproven warnings, independent measured evidence and Virtual → Real → Virtual feedback. It is a proposed next implementation milestone; no autonomous physical experiment is authorized.
+
 ## Local-first operation
 
 Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.

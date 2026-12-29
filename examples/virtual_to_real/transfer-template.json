@@ -1,0 +1,79 @@
+{
+  "template_only": true,
+  "schema": "proposed.terramind.virtual-to-real-dossier.v1",
+  "status": "VIRTUAL_CANDIDATE_NEEDS_REAL_TEST",
+  "real_world_validation": "NONE",
+  "risk": "UNKNOWN_UNTIL_COMPETENT_REVIEW",
+  "warning": "DO NOT DEPLOY AT SCALE WITHOUT APPROPRIATE REAL-WORLD VALIDATION AND APPROVAL",
+  "candidate_id": null,
+  "prior_dossier": null,
+  "issuer_node_id": null,
+  "created_at_utc": null,
+  "domain": null,
+  "title": null,
+  "claim": {
+    "description": null,
+    "quantity": null,
+    "unit": null,
+    "intended_benefit": null,
+    "scope": null,
+    "assumptions": [],
+    "non_claims": [],
+    "comparison_baseline": null
+  },
+  "virtual_evidence": {
+    "world_ids": [],
+    "reference_world_ids": [],
+    "invention_ids": [],
+    "prediction_ids": [],
+    "challenger_ids": [],
+    "evolution_ids": [],
+    "proof_ids": [],
+    "failed_or_inconclusive_ids": [],
+    "solver_and_version": null,
+    "modeled_interventions": [],
+    "counts": {
+      "attempted": null,
+      "passed": null,
+      "failed": null,
+      "inconclusive": null
+    },
+    "estimate": null,
+    "interval": null,
+    "uncertainty": null,
+    "applicability_limits": [],
+    "data_rights": null
+  },
+  "transfer_risks": {
+    "assumption_differences": [],
+    "unknowns": [],
+    "failure_modes": [],
+    "review_requirements": [],
+    "disclosure_restrictions": [],
+    "novelty_status": "UNVERIFIED"
+  },
+  "validation_question": {
+    "measurable_property": null,
+    "minimum_safe_validation_scope": null,
+    "comparator": null,
+    "measurement_uncertainty_requirements": null,
+    "falsification_criteria": [],
+    "preregistered_acceptance_criteria": [],
+    "required_approvals": [],
+    "stop_criteria": [],
+    "qualified_protocol_owner": null,
+    "approved_protocol_hash": null
+  },
+  "human_review": {
+    "status": "REVIEW_PENDING",
+    "reviewer_id": null,
+    "institution": null,
+    "decision_scope": null,
+    "authorization_record": null,
+    "reviewed_at": null
+  },
+  "actual_results": [],
+  "independent_replication_records": [],
+  "model_revision_links": [],
+  "retraction_records": []
+}
