@@ -49,7 +49,9 @@ all competing hypotheses, an inner selection set restricted to outer training,
 independent exact fits, and a deterministic tie-break. Only the selected
 hypothesis is refitted on outer training and assessed against the frozen
 outer holdout and training-mean baseline. All alternatives and degenerate
-fits remain in the report; a model failing the baseline remains rejected.
+fits remain in the report; new v2 reports require the selected model to beat
+both inner-validation and outer-holdout mean baselines. Earlier v1 reports
+retain their original algorithm for deterministic replay.
 Splits and coefficients reproduce from archived bytes. These are retrospective
 association hypotheses, not unreviewed novel biological findings. Live runs
 compared three predictors for each of iris (petal width selected) and penguins

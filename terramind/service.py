@@ -13,6 +13,7 @@ import logging
 import os
 from pathlib import Path
 import signal
+import stat
 import sqlite3
 import threading
 import time
@@ -55,6 +56,9 @@ def state(vault):
     if os.name!="posix":raise ValueError("Research service requires Linux/POSIX")
     import fcntl
     vault.root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    st=vault.root.stat()
+    require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and not (st.st_mode & 0o077),
+            "Service Vault must be an owner-only directory (0700)")
     fd=os.open(vault.root/".research-service.lock",os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
         try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -100,7 +104,8 @@ def storage_ok(vault,config):
     stat=os.statvfs(vault.root)
     if stat.f_bavail*stat.f_frsize<config.reserve:return False
     size=0
-    for root,dirs,files in os.walk(vault.root,followlinks=False):
+    def scan_error(exc):raise exc
+    for root,dirs,files in os.walk(vault.root,followlinks=False,onerror=scan_error):
         for file in files:
             try:size+=(Path(root)/file).lstat().st_size
             except FileNotFoundError:continue
@@ -147,7 +152,12 @@ def _bio(vault,db,run_id,config,now):
     else:ref=job["dataset"]
     require(vault.verify(ref)["schema"]==bio_lab.DATASET and vault.manifest(ref)["name"]==name,
             "Biology checkpoint dataset mismatch")
-    report=bio_discovery.discover(vault,ref)
+    try:report=bio_discovery.discover(vault,ref)
+    except bio_lab.InsufficientEvidence:
+        with db:db.execute("UPDATE biology SET state='FAILED',error='insufficient-evidence' WHERE run_id=? AND name=?",
+                           (run_id,name))
+        LOG.warning("biology %s insufficient evidence; dataset retained",name)
+        return
     bio_discovery.replay(vault,report)
     with db:db.execute("UPDATE biology SET state='COMPLETE',report=?,error=NULL WHERE run_id=? AND name=?",
                        (report,run_id,name))
@@ -191,6 +201,12 @@ def tick(vault,db,config,now=None,stopping=None):
     if storage_ok(vault,config):_bio(vault,db,run["id"],config,time.time() if realtime else now)
     pending=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state IN ('PENDING','ACQUIRED')",(run["id"],)).fetchone()[0]
     if result["complete"] and pending==0:
+        for job in db.execute("SELECT * FROM biology WHERE run_id=? AND state='COMPLETE'",(run["id"],)):
+            require(job["name"] in bio_lab.SOURCES and job["dataset"] and job["report"],"Incomplete biology receipt")
+            bio_discovery.replay(vault,job["report"])
+            report=vault.manifest(job["report"])
+            require(report["dataset"]==job["dataset"] and vault.manifest(job["dataset"])["name"]==job["name"],
+                    "Biology receipt provenance mismatch")
         failed=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state='FAILED'",(run["id"],)).fetchone()[0]
         outcome="COMPLETE_WITH_SOURCE_FAILURES" if failed or result["failed_online_jobs"] else "COMPLETE"
         with db:db.execute("UPDATE runs SET finished=?,outcome=? WHERE id=?",(time.time() if realtime else now,outcome,run["id"]))
@@ -217,6 +233,22 @@ def status(vault):
     finally:db.close()
 
 
+def healthy(vault,poll):
+    """A recent database heartbeat is not proof of a running process."""
+    import fcntl
+    try:fd=os.open(vault.root/".research-service.lock",os.O_RDONLY|os.O_NOFOLLOW)
+    except OSError:return False
+    try:
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return False  # No active service owns the lock.
+        except BlockingIOError:
+            s=status(vault)
+            age=time.time()-s["heartbeat"] if s.get("heartbeat") is not None else float("inf")
+            return 0<=age<max(600,poll*3) and s["service"] not in ("STOPPED","STARTING")
+    finally:os.close(fd)
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description="Persistent bounded TerraMind scientific research service")
     parser.add_argument("--vault",type=Path,default=Path(os.environ.get("TERRAMIND_VAULT",".terramind-vault")))
@@ -234,12 +266,10 @@ def main(argv=None):
     a=parser.parse_args(argv)
     os.umask(0o077)
     vault=Vault(a.vault)
-    if a.status or a.healthcheck:
-        s=status(vault)
-        if a.healthcheck:
-            # Long scientific batches/replay can legitimately exceed a poll.
-            return 0 if s.get("heartbeat") and time.time()-s["heartbeat"]<max(600,a.poll*3) and s["service"]!="STOPPED" else 1
-        print(json.dumps(s,indent=2));return 0
+    if a.healthcheck:
+        return 0 if healthy(vault,a.poll) else 1
+    if a.status:
+        print(json.dumps(status(vault),indent=2));return 0
     config=Config(a.poll,a.interval,a.local_batch,a.online_batch,a.rows,a.timeout,a.max_bytes,a.reserve,tuple(a.models),not a.no_biology)
     config.validate()
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")

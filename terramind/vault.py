@@ -140,7 +140,7 @@ class Vault:
             from .online_research import validate
             validate(value)
             return
-        if value.get("schema")=="terramind.bio-discovery.v1":
+        if value.get("schema") in ("terramind.bio-discovery.v1","terramind.bio-discovery.v2"):
             from .bio_discovery import validate
             validate(value)
             return
@@ -433,7 +433,7 @@ class Vault:
     def _references(value: dict):
         if value["schema"].startswith(("terramind.online-research-","terramind.research-cycle-")):
             return
-        if value["schema"] in ("terramind.bio-discovery.v1","terramind.planet-catalog.v1","terramind.planet-screen.v1"):
+        if value["schema"] in ("terramind.bio-discovery.v1","terramind.bio-discovery.v2","terramind.planet-catalog.v1","terramind.planet-screen.v1"):
             return
         if value["schema"].startswith("terramind.bio-lab-"):
             from .bio_lab import blob_refs
@@ -526,7 +526,7 @@ class Vault:
             from .online_research import verify_links
             verify_links(self,manifest)
             return manifest
-        if manifest["schema"]=="terramind.bio-discovery.v1":
+        if manifest["schema"] in ("terramind.bio-discovery.v1","terramind.bio-discovery.v2"):
             from .bio_discovery import verify_links
             verify_links(self,manifest)
             return manifest

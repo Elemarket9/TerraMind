@@ -35,6 +35,22 @@ class DiscoveryTests(unittest.TestCase):
         x["selected"]="bill_length_mm"
         with self.assertRaises(IntegrityError):self.v.verify(self.v.publish_manifest(x))
 
+    def test_candidate_must_beat_inner_and_outer_baselines(self):
+        rows=[",".join(bio_lab.SOURCES["penguins"].header)]
+        for year,count in ((2007,60),(2008,10),(2009,20)):
+            for i in range(count):
+                x=i%10
+                y=3900-100*x if year==2008 else 3000+100*x
+                rows.append(f"Adelie,Dream,35.0,17.0,{180+x},{y},NA,{year}")
+        p=self.root/"shift.csv";p.write_text("\n".join(rows)+"\n")
+        dataset=bio_lab.ingest(self.v,"penguins",p)
+        legacy=self.v.publish_manifest(bio_discovery.derive(self.v,dataset,bio_discovery.LEGACY_SCHEMA))
+        current=bio_discovery.discover(self.v,dataset)
+        self.assertEqual(self.v.verify(legacy)["outcome"],"FOLLOWUP_CANDIDATE")
+        self.assertEqual(self.v.verify(current)["outcome"],"REJECTED_BY_BASELINE")
+        self.assertEqual(bio_discovery.replay(self.v,legacy),legacy)
+        self.assertEqual(bio_discovery.replay(self.v,current),current)
+
     def test_koi_catalog_provenance_and_harmonics(self):
         row={"kepid":11446443,"kepoi_name":"K00001.01","kepler_name":"Kepler-1 b",
              "koi_disposition":"CONFIRMED","koi_period":2.470613377}

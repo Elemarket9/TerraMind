@@ -21,7 +21,7 @@ from http.client import HTTPException
 from . import online_research as online
 from .catalog import NoRedirect, utc
 from .invention import address, exact_int, keys, require
-from .vault import canonical, digest
+from .vault import canonical, digest, IntegrityError
 
 DATASET="terramind.bio-lab-dataset.v1"
 PLAN="terramind.bio-lab-plan.v1"
@@ -32,6 +32,10 @@ MAX_BYTES=1024*1024
 MAX_ROWS=2000
 MIN_TRAIN=20
 MIN_HOLDOUT=10
+class InsufficientEvidence(IntegrityError):
+    """Valid observations cannot support the registered statistical test."""
+
+
 SCOPE="Retrospective morphology benchmark on archived observations; association only, not causation, biological intervention, clinical validity or novel discovery."
 
 
@@ -182,6 +186,9 @@ def acquire(vault,name,timeout=20,fetcher=fetch):
         except online.FetchError as exc:
             if exc.retryable:online._pace(db,provider,max(2,exc.retry_after or (30 if exc.code=="http-429" else 2)))
             raise
+        try:parse(name,body)
+        except (ValueError,TypeError,ArithmeticError) as exc:
+            raise online.FetchError("source-validation-failed") from exc
         a=_archive(vault,name,body,headers,started,"https")
     return decode(vault,name,a)
 
@@ -240,7 +247,8 @@ def _plan(vault,dataset):
             excluded.append(r["id"]);continue
         is_hold=r["year"]==2009 if s.split=="held-out-2009-v1" else int(signature(r)[:8],16)%5==0
         (hold if is_hold else train).append(r["id"])
-    require(len(train)>=MIN_TRAIN and len(hold)>=MIN_HOLDOUT,"Insufficient complete observations for frozen split")
+    if len(train)<MIN_TRAIN or len(hold)<MIN_HOLDOUT:
+        raise InsufficientEvidence("Insufficient complete observations for frozen split")
     return {"schema":PLAN,"dataset":dataset,"predictor":s.x,"target":s.y,"split":s.split,
             "train":train,"holdout":hold,"excluded":excluded,"scope":SCOPE}
 
@@ -266,7 +274,7 @@ def coefficients(pairs,independent=False):
     else:
         den=sum((x-mx)**2 for x in xs)
         num=sum((x-mx)*(y-my) for x,y in pairs)
-    require(den>0,"Training predictor has no variation")
+    if den<=0:raise InsufficientEvidence("Training predictor has no variation")
     slope=num/den
     return slope,my-slope*mx,my
 
