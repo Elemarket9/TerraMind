@@ -89,3 +89,6 @@ safety warning without independent validation. No predetermined finish dates.
 
 - `dream.polynomial-conjecture-sweep.v1`: typed seeded algebraic conjectures and preserved mutations.
 - `challenger.exact-polynomial-proof.v1`: exact rational counterexamples, independent sparse polynomial normalization and degree-complete grid proof certificates. See [Mathematical Universe](MATH_WORLDS.md).
+
+- `evolution.world-revisions.v1`: evidence-driven numerical/proof refinement, exact conjecture repair, and bounded sequential model transfer.
+- `oracle.local-model-sensitivity.v1`: immutable, model-only prediction issuance and interval/persistence comparison. See [World Evolution](WORLD_EVOLUTION.md).
