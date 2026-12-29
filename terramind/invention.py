@@ -112,6 +112,10 @@ def graph_valid(g):
 
 def validate_manifest(m):
     schema = m.get("schema")
+    if isinstance(schema,str) and schema.startswith("terramind.invention-plant-"):
+        from .plant import validate
+        validate(m)
+        return
     if isinstance(schema,str) and schema.startswith("terramind.invention-water-"):
         from .water import validate
         validate(m)
@@ -194,6 +198,9 @@ def validate_manifest(m):
 
 def manifest_refs(m):
     kind = m["schema"]
+    if kind.startswith("terramind.invention-plant-"):
+        from .plant import manifest_refs as plant_refs
+        return plant_refs(m)
     if kind.startswith("terramind.invention-water-"):
         from .water import manifest_refs as water_refs
         return water_refs(m)
@@ -209,6 +216,9 @@ def manifest_refs(m):
 
 
 def blob_refs(m):
+    if m["schema"].startswith("terramind.invention-plant-"):
+        from .plant import blob_refs as plant_refs
+        return plant_refs(m)
     if m["schema"].startswith("terramind.invention-water-"):
         from .water import blob_refs as water_refs
         return water_refs(m)
@@ -218,6 +228,10 @@ def blob_refs(m):
 def verify_links(vault, m):
     """Integrity only; replay is required to establish a computed result."""
     kind = m["schema"]
+    if kind.startswith("terramind.invention-plant-"):
+        from .plant import verify_links as plant_links
+        plant_links(vault,m)
+        return
     if kind.startswith("terramind.invention-water-"):
         from .water import verify_links as water_links
         water_links(vault,m)
@@ -520,11 +534,11 @@ def confirm(vault, screen_id):
 
 def capabilities():
     return {"proposal_types": sorted(KINDS),
-            "executable_generators": {GENERATOR: ["SYSTEM"], "dream.rainwater-reserve-grid.v1": ["SYSTEM"]},
-            "validators": {VALIDATOR: ["SYSTEM"], "challenger.rainwater-conservation.v1": ["SYSTEM"],
+            "executable_generators": {GENERATOR: ["SYSTEM"], "dream.rainwater-reserve-grid.v1": ["SYSTEM"], "dream.plant-root-water-grid.v1": ["SYSTEM"]},
+            "validators": {VALIDATOR: ["SYSTEM"], "challenger.rainwater-conservation.v1": ["SYSTEM"], "challenger.plant-water-balance.v1": ["SYSTEM"],
                            "challenger.legacy-research-adapter.v1": ["FORMULA", "THEORY"]},
             "unregistered_claims": "INCONCLUSIVE",
-            "scope": "Retrospective environmental telemetry, nonpotable water allocation and existing scientific evidence replay; no physical validation."}
+            "scope": "Retrospective environmental telemetry, nonpotable water allocation, plant-water model and existing scientific evidence replay; no physical validation."}
 
 
 def adapter_record(source, m):
@@ -563,6 +577,9 @@ def adapt(vault, source):
 
 def replay(vault, address_):
     m = vault.verify(address_)
+    if m["schema"].startswith("terramind.invention-plant-"):
+        from .plant import replay as plant_replay
+        return plant_replay(vault,address_)
     if m["schema"].startswith("terramind.invention-water-"):
         from .water import replay as water_replay
         return water_replay(vault,address_)

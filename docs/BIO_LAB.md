@@ -118,7 +118,7 @@ or simulation with an established cure.
   quality flags, crop/calendar differences, missing observations, sensor
   changes, soil, rainfall, temperature and land-use confounding. Do not label
   a correlation as a causal mechanism merely because it predicts.
-- First benchmark: a bounded plant-water/vegetation stress model with
+- First executable benchmark (see [Plant Water Systems](PLANT_WATER_SYSTEMS.md)): a bounded plant-water/vegetation stress model with
   independently checked balances, safe irrigation/resource allocation
   counterfactuals, frozen geographic and temporal holdouts and comparison
   against seasonal persistence. Protect crop, water and soil resources;
