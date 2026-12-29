@@ -117,3 +117,12 @@ Licensed under the [Apache License 2.0](LICENSE).
 ### Autonomous EAGLE EYE sky survey
 
 Run the bounded, restartable Kepler/TESS archive worker using [the sky-survey deployment guide](docs/SKY_WATCH.md).
+
+
+### Continuous DREAM (BARSACK research loop)
+
+The [continuous DREAM service](docs/CONTINUOUS_DREAM.md) independently explores
+the registered scientific laboratories while acquisition runs separately.
+Completed Challenger verdicts seed new, immutable revisions and contrast
+experiments; duplicate hypotheses do not count as progress. Each isolated
+laboratory has its own durable frontier, replayable evidence and budget.

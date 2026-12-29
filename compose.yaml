@@ -32,5 +32,35 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+  dream:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 150s
+    read_only: true
+    network_mode: none
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: 2.0
+    mem_limit: 2g
+    pids_limit: 128
+    entrypoint: ["python", "-m", "terramind.dream_loop"]
+    command: ["--workers", "2"]
+    healthcheck:
+      disable: true
+    environment:
+      TERRAMIND_DREAM_VAULT: /var/lib/terramind
+    volumes:
+      - dream-vault:/var/lib/terramind
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 volumes:
+  dream-vault:
   terra-vault:

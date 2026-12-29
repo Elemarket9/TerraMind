@@ -24,6 +24,7 @@ Issues = "https://github.com/Elemarket9/TerraMind/issues"
 [project.scripts]
 terramind = "terramind.__main__:main"
 terramind-service = "terramind.service:main"
+terramind-dream = "terramind.dream_loop:main"
 terramind-private = "terramind.private_node:entrypoint"
 
 [tool.setuptools.dynamic]
