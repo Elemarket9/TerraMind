@@ -39,6 +39,8 @@ from scientific learning methods.
 | Immutable prospective forecast issuance, interval score and later resolution | `oracle-issue`, `oracle-resolve`, `replay-oracle` |
 | Symbolic tree beam search, sparse combinations and complexity-ranked coefficients | `discover-formula`, `replay-formula` |
 | Frozen formula shared-support counterevidence against baselines and shifted inputs | `challenge-formula` |
+| Matched evidence-gated model version comparison, rejection or research-only promotion | `evolution-retrain`, `evolution-assess`, `evolution-apply` |
+| Transactional append-only local registry, spent-evidence fencing and audited rollback | `evolution-status`, `evolution-rollback` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -55,8 +57,7 @@ accuracy, new scientific law or distributed training is claimed.
   independent external replication, multiplicity correction and causal alternatives.
 - **ORACLE**: validated multi-source probabilistic forecasting, independent geographic
   and prospective evaluation, calibrated safety-warning thresholds and drift monitoring.
-- **EVOLUTION**: drift detection, reproducible experiment/parameter search,
-  governed version selection, incremental and distributed training, content and
+- **EVOLUTION**: advanced drift detection, prospective version selection, incremental and distributed training, content and
   provenance verification across independently run nodes. Each new method must
   outperform a relevant baseline or explain why it is needed.
 

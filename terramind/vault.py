@@ -170,6 +170,25 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") == "terramind.evolution-assessment.v1":
+            rows=value.get("rows")
+            refs=[value.get(k) for k in ("incumbent","candidate","source")]
+            if (value.get("algorithm")!="evolution.forecast-comparison.v1" or not isinstance(rows,dict)
+                    or not isinstance(rows.get("sha256"),str) or not SHA256.fullmatch(rows["sha256"])
+                    or type(rows.get("count")) is not int or not 0<=rows["count"]<=100000
+                    or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in refs) or len(set(refs))!=3
+                    or value.get("verdict") not in ("eligible_research_promotion","reject","insufficient_evidence")):
+                raise IntegrityError("Invalid EVOLUTION assessment")
+            return
+        if value.get("schema") == "terramind.evolution-event.v1":
+            if (value.get("algorithm")!="evolution.registry-event.v1" or type(value.get("sequence")) is not int
+                    or value["sequence"]<1 or value.get("action") not in ("initialize","promote","reject","rollback")
+                    or not isinstance(value.get("active"),str) or not SHA256.fullmatch(value["active"])
+                    or any(r is not None and (not isinstance(r,str) or not SHA256.fullmatch(r))
+                           for r in [value.get(k) for k in ("previous","previous_active","assessment","candidate")])
+                    or value.get("scope")!="local research model only"):
+                raise IntegrityError("Invalid EVOLUTION research event")
+            return
         if value.get("schema") in ("terramind.symbolic-proposal.v1","terramind.symbolic-challenge.v1"):
             proposal=value["schema"]=="terramind.symbolic-proposal.v1"
             desc=value.get("search_trace" if proposal else "rows")
@@ -354,6 +373,11 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"]=="terramind.evolution-assessment.v1":
+            yield value["rows"]["sha256"]
+            return
+        if value["schema"]=="terramind.evolution-event.v1":
+            return
         if value["schema"] in ("terramind.symbolic-proposal.v1","terramind.symbolic-challenge.v1"):
             yield value["search_trace" if value["schema"]=="terramind.symbolic-proposal.v1" else "rows"]["sha256"]
             return
@@ -420,6 +444,24 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"]=="terramind.evolution-assessment.v1":
+            desc=manifest["rows"]
+            if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:
+                raise IntegrityError("EVOLUTION evidence count/bound mismatch")
+            for key in ("incumbent","candidate","source"):
+                ref=manifest[key]
+                s=self.manifest(ref)
+                if s["schema"] not in (("terramind.daily-series.v1","terramind.snapshot.v1") if key=="source" else ("terramind.oracle-model.v1",)):
+                    raise IntegrityError("EVOLUTION input provenance mismatch")
+                self.verify(ref)
+        if manifest["schema"]=="terramind.evolution-event.v1":
+            for key in ("active","previous_active","candidate","assessment","previous"):
+                ref=manifest.get(key)
+                if ref is None:continue
+                expected="terramind.evolution-event.v1" if key=="previous" else "terramind.evolution-assessment.v1" if key=="assessment" else "terramind.oracle-model.v1"
+                if self.manifest(ref)["schema"]!=expected:
+                    raise IntegrityError("EVOLUTION event reference mismatch")
+                if key!="previous":self.verify(ref)
         if manifest["schema"] in ("terramind.symbolic-proposal.v1","terramind.symbolic-challenge.v1"):
             proposal=manifest["schema"]=="terramind.symbolic-proposal.v1"
             desc=manifest["search_trace" if proposal else "rows"]
