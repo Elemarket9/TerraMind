@@ -4,8 +4,10 @@ DREAM no longer has to wait for a source request or the daily research cycle.
 Its local worker loop executes existing audited scientific models in independent
 processes, one persistent shard per lab. In the supplied Compose deployment,
 the DREAM service has a separate private volume and no network access.
-BARSACK acquisition, empirical processing and EAGLE EYE remain independent
-services. Research can continue on cached and model-relative evidence when a
+The default `docker compose up -d --build` runs all three workers concurrently:
+BARSACK acquisition/empirical processing, the offline DREAM/CHALLENGER
+laboratories, and EAGLE EYE astronomy. Their persistent volumes and failure
+boundaries are separate. Research can continue on cached and model-relative evidence when a
 provider is unavailable. DREAM is not a general-purpose self-modifying model.
 
 ## Run and resume

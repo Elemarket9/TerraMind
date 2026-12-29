@@ -13,9 +13,14 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    cpus: 2.0
-    mem_limit: 2g
+    cpus: ${TERRAMIND_SKY_CPUS:-2.0}
+    mem_limit: ${TERRAMIND_SKY_MEMORY:-2g}
     pids_limit: 128
+    command:
+      - "--poll"
+      - "${TERRAMIND_SKY_POLL_SECONDS:-60}"
+      - "--max-bytes"
+      - "${TERRAMIND_SKY_MAX_VAULT_BYTES:-21474836480}"
     volumes:
       - sky-vault:/var/lib/terramind-sky
     logging:

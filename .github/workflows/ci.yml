@@ -73,3 +73,52 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
             --entrypoint python terramind:ci -m terramind.dream_loop --vault /var/lib/terramind \
             --models math.rational-polynomial-identity.v1 --rounds 1 --workers 1
+
+      - name: Verify unified deployment graph and concurrent startup
+        run: |
+          docker compose -p terramind-concurrent-ci config --format json > /tmp/terramind-compose.json
+          python - <<'PY'
+          import json
+          c = json.load(open("/tmp/terramind-compose.json"))
+          s = c["services"]
+          assert set(s) == {"terramind", "dream", "sky-watch"}
+          assert all(not v.get("depends_on") for v in s.values())
+          assert all(v["restart"] == "unless-stopped" and v["read_only"] for v in s.values())
+          assert s["dream"]["network_mode"] == "none"
+          assert {v["volumes"][0]["source"] for v in s.values()} == {
+              "terra-vault", "dream-vault", "sky-vault"
+          }
+          assert s["sky-watch"]["build"]["dockerfile"] == "Dockerfile.sky"
+          PY
+          # Start the three real image entrypoints at once without making
+          # public scientific requests in CI. All are read-only status probes.
+          cat > /tmp/terramind-compose-smoke.yaml <<'YAML'
+          services:
+            terramind:
+              command: ["--status"]
+              restart: "no"
+              network_mode: none
+              healthcheck:
+                disable: true
+            dream:
+              command: ["--status"]
+              restart: "no"
+            sky-watch:
+              command: ["--status"]
+              restart: "no"
+              network_mode: none
+          YAML
+          docker compose -p terramind-concurrent-ci -f compose.yaml -f /tmp/terramind-compose-smoke.yaml up --build --abort-on-container-failure
+          docker compose -p terramind-concurrent-ci -f compose.yaml -f /tmp/terramind-compose-smoke.yaml ps -a --format json > /tmp/terramind-containers.jsonl
+          python - <<'PY'
+          import json
+          rows = [json.loads(line) for line in open("/tmp/terramind-containers.jsonl") if line.strip()]
+          if len(rows) == 1 and isinstance(rows[0], list):
+              rows = rows[0]
+          assert {r["Service"] for r in rows} == {"terramind", "dream", "sky-watch"}
+          assert all(r["ExitCode"] == 0 for r in rows)
+          PY
+
+      - name: Remove isolated CI deployment
+        if: always()
+        run: docker compose -p terramind-concurrent-ci down -v --remove-orphans

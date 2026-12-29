@@ -12,11 +12,25 @@ From the repository checkout on a Linux cloud host with Docker Compose:
 
 ```bash
 docker compose up -d --build
-docker compose logs -f terramind
+docker compose ps
+docker compose logs -f terramind dream sky-watch
 docker compose exec terramind python -m terramind.service --status
+docker compose exec dream python -m terramind.dream_loop --status
+docker compose exec sky-watch python -m terramind.sky_watch --status
 ```
 
-The image defaults to the service entrypoint. The named `terra-vault` volume
+The default Compose launch starts three independently supervised services:
+BARSACK/empirical research (`terramind`), continuous offline DREAM and
+CHALLENGER (`dream`), and the Kepler/TESS EAGLE EYE survey (`sky-watch`).
+They do not depend on another worker's health, completion, or network response.
+Each uses its own persistent volume, process and restart policy. DREAM has no
+network interface; a source timeout does not stall it. The sky worker keeps
+raw observations moving while catalog metadata retries are queued separately.
+The local portfolio defaults to processing all 24 campaigns before the
+next online batch. Each individual lab continues according to its evidence
+and resource budget; this is not a promise of continuous new discoveries.
+
+The research image defaults to the service entrypoint. The named `terra-vault` volume
 persists research artifacts, SQLite checkpoints and source cooldowns across
 container and host restarts. Docker's restart policy starts it again unless
 you explicitly stop it. Keep the volume and back it up; **do not** use
@@ -25,8 +39,18 @@ No web port is published; reports are inspected locally through the CLI.
 
 The Compose service runs as UID/GID 10001, with a read-only container root,
 dropped capabilities, bounded logs, memory, CPU and PID limits. The supplied
-defaults are 2 CPU cores and 2 GiB memory. An actual container build/deployment
-needs a Docker-enabled host; the service can also run without a container.
+defaults are 2 CPU cores and 2 GiB memory **per worker**, or up to 6 CPU
+cores and 6 GiB for the complete node. Set
+`TERRAMIND_RESEARCH_CPUS`, `TERRAMIND_DREAM_CPUS`, `TERRAMIND_SKY_CPUS`
+and the corresponding `*_MEMORY` variables to fit the host. Set
+`TERRAMIND_DREAM_WORKERS` (1–8) for parallel lab evaluation. Research and sky retain their 20 GiB soft Vault budgets; DREAM defaults to
+a 2 GiB soft budget. Overrides are
+`TERRAMIND_RESEARCH_MAX_VAULT_BYTES`, `TERRAMIND_DREAM_MAX_VAULT_BYTES`,
+and `TERRAMIND_SKY_MAX_VAULT_BYTES`. The sky poll defaults to 60 seconds
+with provider cooldowns enforced. Storage pauses retain evidence; provision
+real filesystem quotas and backup all three named volumes
+(`terra-vault`, `dream-vault`, `sky-vault`). A build/deployment needs a
+Docker-enabled host; the services can also run independently without Docker.
 
 ## Deploy without Docker
 
@@ -75,7 +99,7 @@ Default configuration:
 | --- | --- | --- |
 | Idle poll | TERRAMIND_POLL_SECONDS | 30 s |
 | Interval after completed cycle | TERRAMIND_CYCLE_SECONDS | 24 h |
-| Local campaigns per batch | TERRAMIND_LOCAL_BATCH | 2 |
+| Local campaigns per batch | TERRAMIND_LOCAL_BATCH | 2 (24 in Compose) |
 | Public metadata jobs per batch | TERRAMIND_ONLINE_BATCH | 2 |
 | Records per query | TERRAMIND_METADATA_ROWS | 3 |
 | Network timeout | TERRAMIND_TIMEOUT_SECONDS | 15 s |
