@@ -45,15 +45,37 @@ def state(vault):
             db.executescript("""
             CREATE TABLE IF NOT EXISTS cursor (id INTEGER PRIMARY KEY CHECK(id=1),
                 lane TEXT NOT NULL, kepler INTEGER NOT NULL, tile INTEGER NOT NULL, exhausted INTEGER NOT NULL);
-            INSERT OR IGNORE INTO cursor VALUES(1,'kepler',0,0,0);
+            INSERT OR IGNORE INTO cursor(id,lane,kepler,tile,exhausted) VALUES(1,'kepler',0,0,0);
             CREATE TABLE IF NOT EXISTS jobs (
                 id INTEGER PRIMARY KEY, lane TEXT NOT NULL, cursor INTEGER NOT NULL,
                 target INTEGER, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
                 due REAL NOT NULL DEFAULT 0, sky TEXT, followup TEXT, reason TEXT);
-            CREATE UNIQUE INDEX IF NOT EXISTS one_sky_job ON jobs((1)) WHERE state='PENDING';
+            CREATE UNIQUE INDEX IF NOT EXISTS one_pending_sky_job_per_lane
+                ON jobs(lane) WHERE state='PENDING';
+            DROP INDEX IF EXISTS one_sky_job;
             CREATE TABLE IF NOT EXISTS cache (job INTEGER NOT NULL, label TEXT NOT NULL,
                 ref TEXT NOT NULL, PRIMARY KEY(job,label));
             """)
+            columns = {r[1] for r in db.execute("PRAGMA table_info(jobs)")}
+            with db:
+                if "selection_mode" not in columns:
+                    db.execute(
+                        "ALTER TABLE jobs ADD COLUMN selection_mode TEXT NOT NULL DEFAULT 'catalog'"
+                    )
+                if "photometry" not in columns:
+                    db.execute("ALTER TABLE jobs ADD COLUMN photometry TEXT")
+                for name, definition in (
+                    ("metadata_state", "TEXT"),
+                    ("metadata_attempts", "INTEGER NOT NULL DEFAULT 0"),
+                    ("metadata_due", "REAL NOT NULL DEFAULT 0"),
+                    ("metadata_reason", "TEXT"),
+                ):
+                    if name not in columns:
+                        db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
+                if "metadata_turn" not in {r[1] for r in db.execute("PRAGMA table_info(cursor)")}:
+                    db.execute(
+                        "ALTER TABLE cursor ADD COLUMN metadata_turn INTEGER NOT NULL DEFAULT 0"
+                    )
             yield db
     finally:
         os.close(fd)
@@ -130,11 +152,57 @@ class Work:
         with self.db:
             self.db.execute("UPDATE jobs SET target=? WHERE id=?", (value, self.job))
 
+    def archive_target(self, cursor):
+        # The public MAST directory is an independent source of available
+        # calibrated light curves, not a replacement for the planet catalog.
+        _, raw = self.get(src.KEPLER, "NASA-MAST-KEPLER-PREFIX-LIST")
+        prefixes = parse_source(src.archive_prefixes, raw)
+        prefix_floor = cursor // 100000
+        possible = [p for p in prefixes if p >= prefix_floor]
+        # Only the current prefix can be exhausted. The next nonempty prefix
+        # must contain strictly larger identifiers.
+        for prefix in possible[:2]:
+            _, raw = self.get(src.archive_prefix_url(prefix), "NASA-MAST-KEPLER-TARGET-LIST")
+            targets = parse_source(src.archive_targets, raw, prefix)
+            targets = [target for target in targets if target > cursor]
+            if targets:
+                return targets[0]
+        require(len(possible) <= 2, "Incomplete Kepler archive selection")
+        return None
+
     def kepler(self, cursor):
-        _, raw = self.get(src.target_url(cursor), "NASA-EXOPLANET-ARCHIVE-STELLAR")
-        target = parse_source(src.next_target, raw, cursor)
+        selection_mode = self.db.execute(
+            "SELECT selection_mode FROM jobs WHERE id=?", (self.job,)
+        ).fetchone()[0]
+        if selection_mode == "archive":
+            target = self.archive_target(cursor)
+        else:
+            try:
+                _, raw = self.get(src.target_url(cursor), "NASA-EXOPLANET-ARCHIVE-STELLAR")
+                target = parse_source(src.next_target, raw, cursor)
+            except FetchError as exc:
+                if exc.code not in ("sky-request-timeout", "provider-cooldown"):
+                    raise
+                # Pin fallback before acquiring alternative evidence so a restart
+                # cannot silently switch target selection. Never fall back on
+                # authentication failures, explicit access denials or bad data.
+                with self.db:
+                    self.db.execute(
+                        "UPDATE jobs SET selection_mode='archive' WHERE id=?", (self.job,)
+                    )
+                selection_mode = "archive"
+                target = self.archive_target(cursor)
         if target is None:
-            return None, None, None, "KEPLER_CATALOG_EXHAUSTED"
+            return (
+                None,
+                None,
+                None,
+                (
+                    "KEPLER_ARCHIVE_EXHAUSTED"
+                    if selection_mode == "archive"
+                    else "KEPLER_CATALOG_EXHAUSTED"
+                ),
+            )
         self.target(target)
         _, raw = self.get(src.kepler_dir(target), "NASA-MAST-KEPLER-LIST")
         files = parse_source(src.kepler_files, raw, target)
@@ -172,6 +240,16 @@ class Work:
             ):
                 raise
             return target, None, None, "NO_ESTIMABLE_KEPLER_CANDIDATE"
+
+        # Preserve an actual, independently replayable photometry result
+        # before asking an unavailable external metadata service. This is
+        # deliberately distinct from the catalog-screened sky report.
+        photometry = self.artifact(
+            "photometry", lambda: astronomy.challenge_dimming(self.vault, h, curves[1:])
+        )
+        astronomy.replay_dimming_challenge(self.vault, photometry)
+        with self.db:
+            self.db.execute("UPDATE jobs SET photometry=? WHERE id=?", (photometry, self.job))
 
         def catalog():
             _, body = self.get(planet_catalog.url(target), "NASA-EXOPLANET-ARCHIVE-KOI")
@@ -256,6 +334,67 @@ class Work:
         return None, None, None, "NO_SAMPLED_TESS_LIGHT_CURVE"
 
 
+def defer_metadata(db, row, now, exc, *, resumed=False):
+    """Record source failure separately from completed photometric research."""
+    attempts = row["metadata_attempts"] + (exc.code != "provider-cooldown")
+    pending = exc.retryable and attempts < 3
+    with db:
+        db.execute(
+            """UPDATE jobs SET state='COMPLETE',reason=?,metadata_state=?,
+               metadata_attempts=?,metadata_due=?,metadata_reason=? WHERE id=?""",
+            (
+                "PHOTOMETRY_CHECKED_METADATA_DEFERRED"
+                if pending
+                else "PHOTOMETRY_CHECKED_METADATA_FAILED",
+                "PENDING" if pending else "FAILED",
+                attempts,
+                now + max(60, exc.retry_after, 60 * 2 ** min(attempts, 5)) if pending else 0,
+                exc.code,
+                row["id"],
+            ),
+        )
+        if not resumed:
+            db.execute(
+                "UPDATE cursor SET kepler=?,lane='tile',metadata_turn=1 WHERE id=1",
+                (row["target"],),
+            )
+    return (
+        "PHOTOMETRY_COMPLETE_METADATA_DEFERRED"
+        if pending
+        else "PHOTOMETRY_COMPLETE_METADATA_FAILED"
+    )
+
+
+def retry_metadata(vault, db, job, config, now, fetcher, stopping):
+    work = Work(vault, db, job["id"], config, fetcher, stopping)
+    try:
+        target, sky, followup, reason = work.kepler(job["cursor"])
+        require(target == job["target"], "Metadata retry changed target")
+        require(work.saved("photometry") == job["photometry"], "Metadata retry changed photometry")
+    except BudgetPause:
+        return "PAUSED_STORAGE"
+    except SurveyStop:
+        return "STOPPING"
+    except FetchError as exc:
+        return defer_metadata(db, job, now, exc, resumed=True)
+    except ValueError as exc:
+        if isinstance(exc, IntegrityError):
+            with db:
+                db.execute(
+                    "UPDATE jobs SET state='BLOCKED_INTEGRITY',reason=? WHERE id=?",
+                    (str(exc)[:180], job["id"]),
+                )
+            return "BLOCKED_INTEGRITY"
+        return defer_metadata(db, job, now, FetchError("invalid-metadata"), resumed=True)
+    with db:
+        db.execute(
+            """UPDATE jobs SET sky=?,followup=?,reason=?,metadata_state='COMPLETE',
+               metadata_due=0,metadata_reason=NULL WHERE id=?""",
+            (sky, followup, reason, job["id"]),
+        )
+    return "METADATA_COMPLETE"
+
+
 def step(vault, db, config, *, now=None, fetcher=src.fetch, stopping=lambda: False):
     now = time.time() if now is None else now
     if stopping():
@@ -264,17 +403,56 @@ def step(vault, db, config, *, now=None, fetcher=src.fetch, stopping=lambda: Fal
         return "BLOCKED_INTEGRITY"
     if not storage_ok(vault, config):
         return "PAUSED_STORAGE"
-    job = db.execute("SELECT * FROM jobs WHERE state='PENDING'").fetchone()
-    if job is None:
-        cur = db.execute("SELECT * FROM cursor WHERE id=1").fetchone()
-        lane = "tile" if cur["exhausted"] else cur["lane"]
+    # A temporarily unavailable provider must never block the other survey lane.
+    # Keep at most one durable pending job per lane and select only due work.
+    cur = db.execute("SELECT * FROM cursor WHERE id=1").fetchone()
+    # Recover an interrupted previous worker that completed raw modeling but
+    # left the job pending behind metadata. The archived proof must replay.
+    prior = db.execute(
+        "SELECT * FROM jobs WHERE lane='kepler' AND state='PENDING' AND photometry IS NOT NULL"
+    ).fetchone()
+    if prior:
+        astronomy.replay_dimming_challenge(vault, prior["photometry"])
+        report = vault.verify(prior["photometry"])
+        require(
+            vault.verify(report["hypothesis"])["target"] == prior["target"],
+            "Pending photometry target mismatch",
+        )
+        return defer_metadata(
+            db, prior, now, FetchError("provider-cooldown", True, max(0, int(prior["due"] - now)))
+        )
+    metadata = db.execute(
+        "SELECT * FROM jobs WHERE metadata_state='PENDING' AND metadata_due<=? ORDER BY metadata_due,id LIMIT 1",
+        (now,),
+    ).fetchone()
+    if cur["metadata_turn"] and metadata:
+        with db:
+            db.execute("UPDATE cursor SET metadata_turn=0 WHERE id=1")
+        return retry_metadata(vault, db, metadata, config, now, fetcher, stopping)
+    first = "tile" if cur["exhausted"] else cur["lane"]
+    lanes = (first,) if cur["exhausted"] else (first, "tile" if first == "kepler" else "kepler")
+    job = None
+    for lane in lanes:
+        pending = db.execute(
+            "SELECT * FROM jobs WHERE lane=? AND state='PENDING'", (lane,)
+        ).fetchone()
+        if pending is not None:
+            if pending["due"] <= now:
+                job = pending
+                break
+            continue
         with db:
             ident = db.execute(
                 "INSERT INTO jobs(lane,cursor,state) VALUES(?,?,'PENDING')", (lane, cur[lane])
             ).lastrowid
         job = db.execute("SELECT * FROM jobs WHERE id=?", (ident,)).fetchone()
-    if job["due"] > now:
+        break
+    if job is None:
+        if metadata:
+            return retry_metadata(vault, db, metadata, config, now, fetcher, stopping)
         return "WAITING"
+    with db:
+        db.execute("UPDATE cursor SET metadata_turn=1 WHERE id=1")
     w = Work(vault, db, job["id"], config, fetcher, stopping)
     count = job["attempts"]
     try:
@@ -287,6 +465,9 @@ def step(vault, db, config, *, now=None, fetcher=src.fetch, stopping=lambda: Fal
     except SurveyStop:
         return "STOPPING"
     except FetchError as exc:
+        row = db.execute("SELECT * FROM jobs WHERE id=?", (job["id"],)).fetchone()
+        if row["photometry"] is not None:
+            return defer_metadata(db, row, now, exc)
         count = job["attempts"] + (exc.code not in ("provider-cooldown", "mast-pending"))
         # Long polls have a bounded retry budget too; no endless restart loop.
         if exc.code == "mast-pending":
@@ -301,6 +482,10 @@ def step(vault, db, config, *, now=None, fetcher=src.fetch, stopping=lambda: Fal
                         exc.code,
                         job["id"],
                     ),
+                )
+                db.execute(
+                    "UPDATE cursor SET lane=? WHERE id=1",
+                    ("tile" if job["lane"] == "kepler" else "kepler",),
                 )
             return "DEFERRED"
         target = None
@@ -330,7 +515,7 @@ def step(vault, db, config, *, now=None, fetcher=src.fetch, stopping=lambda: Fal
             (target, sky, followup, state, reason, count, job["id"]),
         )
         if job["lane"] == "kepler":
-            if reason == "KEPLER_CATALOG_EXHAUSTED":
+            if reason in ("KEPLER_CATALOG_EXHAUSTED", "KEPLER_ARCHIVE_EXHAUSTED"):
                 db.execute("UPDATE cursor SET exhausted=1,lane='tile' WHERE id=1")
             elif target is not None:
                 db.execute("UPDATE cursor SET kepler=?,lane='tile' WHERE id=1", (target,))
@@ -385,10 +570,24 @@ def main(argv=None):
         signal.signal(sig, lambda *_: stop.set())
     with state(vault) as db:
         while not stop.is_set():
-            print(step(vault, db, config, stopping=stop.is_set), flush=True)
+            outcome = step(vault, db, config, stopping=stop.is_set)
+            print(outcome, flush=True)
             if a.once:
                 break
-            stop.wait(a.poll)
+            # A deferred lane should not consume the entire default hourly poll.
+            # Due timestamps and per-provider cooldowns still gate requests.
+            stop.wait(
+                min(a.poll, 60)
+                if outcome
+                in (
+                    "DEFERRED",
+                    "WAITING",
+                    "PHOTOMETRY_COMPLETE_METADATA_DEFERRED",
+                    "PHOTOMETRY_COMPLETE_METADATA_FAILED",
+                    "METADATA_COMPLETE",
+                )
+                else a.poll
+            )
     return 0
 
 
