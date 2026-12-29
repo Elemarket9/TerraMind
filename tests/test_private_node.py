@@ -18,7 +18,8 @@ class PrivateNodeTests(unittest.TestCase):
     def invoke(self, *args):
         return subprocess.run(
             [sys.executable, "-m", "terramind.private_node", "--vault", str(self.root), *args],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
 
     def test_local_capabilities(self):
@@ -30,6 +31,7 @@ class PrivateNodeTests(unittest.TestCase):
 
     def test_exact_math_campaign_and_independent_replay(self):
         from terramind.math_world import MODEL
+
         generated = self.invoke("world-generate", MODEL, "--seed", "42")
         self.assertEqual(generated.returncode, 0, generated.stderr)
         challenged = self.invoke("world-challenge", generated.stdout.strip())
@@ -40,20 +42,25 @@ class PrivateNodeTests(unittest.TestCase):
         self.assertIn(address, replayed.stdout)
         manifest = self.invoke("manifest", address)
         self.assertEqual(manifest.returncode, 0, manifest.stderr)
-        self.assertEqual(json.loads(manifest.stdout)["counts"], {
-            "FORMALLY_ESTABLISHED": 6,
-            "CONTRADICTED_IN_SCOPE": 6,
-            "INCONCLUSIVE": 1,
-        })
+        self.assertEqual(
+            json.loads(manifest.stdout)["counts"],
+            {
+                "FORMALLY_ESTABLISHED": 6,
+                "CONTRADICTED_IN_SCOPE": 6,
+                "INCONCLUSIVE": 1,
+            },
+        )
         if os.name == "posix":
             for path in self.root.rglob("*"):
                 self.assertEqual(path.stat().st_mode & 0o077, 0, str(path))
 
     def test_network_commands_and_export_denied_before_vault_creation(self):
-        for args in (("fetch-ghcn", "USW00023183"),
-                     ("queue-run",),
-                     ("peer-serve", "bundle.zip"),
-                     ("peer-export", "bundle.zip", "0"*64, "--key", "key")):
+        for args in (
+            ("fetch-ghcn", "USW00023183"),
+            ("queue-run",),
+            ("peer-serve", "bundle.zip"),
+            ("peer-export", "bundle.zip", "0" * 64, "--key", "key"),
+        ):
             with self.subTest(command=args[0]):
                 result = self.invoke(*args)
                 self.assertEqual(result.returncode, 1, result.stderr)

@@ -7,6 +7,7 @@ chronological holdout baseline checks, and supports full offline replay.
 Archived anomaly candidates are exploratory signals, never confirmed scientific
 discoveries, seismic forecasts, or operational warnings.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -46,8 +47,9 @@ def _fmt_dec(val: Decimal | None) -> str | None:
     return format(val.quantize(Decimal("0.0001")), "f")
 
 
-def _series_analysis(values: list[tuple[str, Decimal]], window: int,
-                     min_history: int, threshold: Decimal) -> dict:
+def _series_analysis(
+    values: list[tuple[str, Decimal]], window: int, min_history: int, threshold: Decimal
+) -> dict:
     """Deterministic past-only anomaly scoring + chronological holdout Challenger."""
     baseline = anomaly.RollingRobustBaseline(window)
     evaluated = 0
@@ -68,20 +70,24 @@ def _series_analysis(values: list[tuple[str, Decimal]], window: int,
                     zero_dispersion += 1
                 elif z is not None and z >= threshold:
                     if len(candidates) < 25:
-                        candidates.append({
-                            "label": label[:80],
-                            "value": _fmt_dec(val),
-                            "baseline_median": _fmt_dec(center),
-                            "mad": _fmt_dec(mad),
-                            "robust_z": _fmt_dec(z),
-                        })
+                        candidates.append(
+                            {
+                                "label": label[:80],
+                                "value": _fmt_dec(val),
+                                "baseline_median": _fmt_dec(center),
+                                "mad": _fmt_dec(mad),
+                                "robust_z": _fmt_dec(z),
+                            }
+                        )
                 if idx >= holdout_start and idx > 0:
                     median_errors.append(abs(val - center))
                     persistence_errors.append(abs(val - values[idx - 1][1]))
             baseline.add(val)
 
     median_mae = (sum(median_errors) / len(median_errors)) if median_errors else None
-    persist_mae = (sum(persistence_errors) / len(persistence_errors)) if persistence_errors else None
+    persist_mae = (
+        (sum(persistence_errors) / len(persistence_errors)) if persistence_errors else None
+    )
     if median_mae is not None and persist_mae is not None:
         if median_mae < persist_mae:
             challenger_winner = "rolling_median"
@@ -122,42 +128,57 @@ def _acquire_coops(vault, today: date, timeout: int, fetcher) -> str:
             raw, headers = fetcher({"provider": "coops", "url": spec.url}, timeout, coops.MAX_INPUT)
         except online.FetchError as exc:
             if exc.retryable:
-                online._pace(db, "coops", max(2, exc.retry_after or (30 if exc.code == "http-429" else 2)))
+                online._pace(
+                    db, "coops", max(2, exc.retry_after or (30 if exc.code == "http-429" else 2))
+                )
             raise
-        require(isinstance(raw, bytes) and 0 < len(raw) <= coops.MAX_INPUT,
-                "CO-OPS response exceeds byte budget")
-        acq = vault.publish_manifest({
-            "schema": "terramind.acquisition.v1",
-            "acquisition_id": uuid.uuid4().hex,
-            "started_at": started,
-            "acquired_at": utc(),
-            "origin": "https",
-            "metadata_origin": "operator_supplied",
-            "source_uri": spec.url,
-            "provider": coops.PROVIDER,
-            "dataset_version": spec.version,
-            "format": spec.format,
-            "rights": spec.rights,
-            "processing_level": spec.level,
-            "content_type": headers.get("content-type", ""),
-            "etag": headers.get("etag", ""),
-            "last_modified": headers.get("last-modified", ""),
-            "expected_sha256": None,
-            "byte_size": len(raw),
-            "sha256": vault.put(raw),
-        })
+        require(
+            isinstance(raw, bytes) and 0 < len(raw) <= coops.MAX_INPUT,
+            "CO-OPS response exceeds byte budget",
+        )
+        acq = vault.publish_manifest(
+            {
+                "schema": "terramind.acquisition.v1",
+                "acquisition_id": uuid.uuid4().hex,
+                "started_at": started,
+                "acquired_at": utc(),
+                "origin": "https",
+                "metadata_origin": "operator_supplied",
+                "source_uri": spec.url,
+                "provider": coops.PROVIDER,
+                "dataset_version": spec.version,
+                "format": spec.format,
+                "rights": spec.rights,
+                "processing_level": spec.level,
+                "content_type": headers.get("content-type", ""),
+                "etag": headers.get("etag", ""),
+                "last_modified": headers.get("last-modified", ""),
+                "expected_sha256": None,
+                "byte_size": len(raw),
+                "sha256": vault.put(raw),
+            }
+        )
         return coops.decode(vault, acq)
 
 
-def acquire(vault, name: str, timeout: int = 20, fetcher=online.fetch, today: date | None = None) -> str:
+def acquire(
+    vault, name: str, timeout: int = 20, fetcher=online.fetch, today: date | None = None
+) -> str:
     """Acquire one bounded live empirical observation snapshot into the Vault."""
     require(name in STREAMS, f"Unknown live empirical stream: {name}")
     ref_date = today or datetime.now(timezone.utc).date()
     if name == "usgs_earthquakes":
         end_d = ref_date - timedelta(days=1)
         start_d = end_d - timedelta(days=14)
-        return earthquakes.acquire(vault, start_d.isoformat(), end_d.isoformat(),
-                                   min_magnitude="4.0", limit=200, timeout=timeout, fetcher=fetcher)
+        return earthquakes.acquire(
+            vault,
+            start_d.isoformat(),
+            end_d.isoformat(),
+            min_magnitude="4.0",
+            limit=200,
+            timeout=timeout,
+            fetcher=fetcher,
+        )
     if name == "noaa_coops_water_level":
         return _acquire_coops(vault, ref_date, timeout, fetcher)
     if name == "gbif_biodiversity":
@@ -179,7 +200,11 @@ def derive(vault, name: str, dataset_ref: str) -> dict:
             if ev.get("mag") is not None
         ]
         analysis = _series_analysis(series, window=30, min_history=10, threshold=Decimal("3.5"))
-        outcome = "EMPIRICAL_ANOMALY_CANDIDATES" if analysis["anomaly_count"] > 0 else "NO_ANOMALIES_IN_WINDOW"
+        outcome = (
+            "EMPIRICAL_ANOMALY_CANDIDATES"
+            if analysis["anomaly_count"] > 0
+            else "NO_ANOMALIES_IN_WINDOW"
+        )
         summary = {
             "window": f"{ds['start_date']}..{ds['end_date']}",
             "min_magnitude": ds["min_magnitude"],
@@ -196,7 +221,11 @@ def derive(vault, name: str, dataset_ref: str) -> dict:
             usable_rows = [r for r in parsed if r.get("level_m") is not None]
         series = [(r["time_utc"], Decimal(r["level_m"])) for r in usable_rows]
         analysis = _series_analysis(series, window=120, min_history=30, threshold=Decimal("3.5"))
-        outcome = "EMPIRICAL_ANOMALY_CANDIDATES" if analysis["anomaly_count"] > 0 else "NO_ANOMALIES_IN_WINDOW"
+        outcome = (
+            "EMPIRICAL_ANOMALY_CANDIDATES"
+            if analysis["anomaly_count"] > 0
+            else "NO_ANOMALIES_IN_WINDOW"
+        )
         summary = {
             "station": ds["station"]["id"],
             "station_name": ds["station"]["name"],
@@ -246,7 +275,8 @@ def validate(m: dict) -> None:
         and m["algorithm"] == ALGORITHM
         and m["stream"] in STREAMS
         and address(m["dataset"])
-        and m["outcome"] in ("EMPIRICAL_ANOMALY_CANDIDATES", "NO_ANOMALIES_IN_WINDOW", "ARCHIVE_RECORDED")
+        and m["outcome"]
+        in ("EMPIRICAL_ANOMALY_CANDIDATES", "NO_ANOMALIES_IN_WINDOW", "ARCHIVE_RECORDED")
         and isinstance(m["summary"], dict)
         and isinstance(m["analysis"], dict)
         and exact_int(m["analysis"].get("anomaly_count"), 0, 25)
@@ -256,8 +286,10 @@ def validate(m: dict) -> None:
 
 
 def verify_links(vault, m: dict) -> None:
-    require(derive(vault, m["stream"], m["dataset"]) == m,
-            "Live empirical report does not reproduce from archived dataset")
+    require(
+        derive(vault, m["stream"], m["dataset"]) == m,
+        "Live empirical report does not reproduce from archived dataset",
+    )
 
 
 def analyze(vault, name: str, dataset_ref: str) -> str:

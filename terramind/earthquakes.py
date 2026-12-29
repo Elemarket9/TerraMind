@@ -3,6 +3,7 @@
 Preserves raw USGS event provenance, magnitudes, depths, coordinates and status.
 Archived earthquake records are observational inputs, never seismic forecasts or alerts.
 """
+
 from __future__ import annotations
 
 from datetime import date
@@ -33,8 +34,10 @@ MAG_RE = re.compile(r"[0-9](?:\.[0-9])?")
 
 
 def _parse_date(value: str) -> date:
-    require(isinstance(value, str) and DATE_RE.fullmatch(value) is not None,
-            "Invalid USGS ISO date (YYYY-MM-DD)")
+    require(
+        isinstance(value, str) and DATE_RE.fullmatch(value) is not None,
+        "Invalid USGS ISO date (YYYY-MM-DD)",
+    )
     return date.fromisoformat(value)
 
 
@@ -49,35 +52,54 @@ def _parse_decimal(value) -> str | None:
     return format(dec.normalize(), "f")
 
 
-def request_url(start_date: str, end_date: str, min_magnitude: str = "4.0", limit: int = 200) -> str:
+def request_url(
+    start_date: str, end_date: str, min_magnitude: str = "4.0", limit: int = 200
+) -> str:
     start, end = _parse_date(start_date), _parse_date(end_date)
-    require(start <= end and (end - start).days <= MAX_WINDOW_DAYS,
-            f"USGS date window must be 0..{MAX_WINDOW_DAYS} days")
-    require(isinstance(min_magnitude, str) and MAG_RE.fullmatch(min_magnitude) is not None,
-            "Invalid USGS minimum magnitude")
+    require(
+        start <= end and (end - start).days <= MAX_WINDOW_DAYS,
+        f"USGS date window must be 0..{MAX_WINDOW_DAYS} days",
+    )
+    require(
+        isinstance(min_magnitude, str) and MAG_RE.fullmatch(min_magnitude) is not None,
+        "Invalid USGS minimum magnitude",
+    )
     require(exact_int(limit, 1, MAX_EVENTS), f"USGS limit must be 1..{MAX_EVENTS}")
-    return ENDPOINT + "?" + urlencode({
-        "format": "geojson",
-        "starttime": start_date,
-        "endtime": end_date,
-        "minmagnitude": min_magnitude,
-        "orderby": "time-asc",
-        "limit": limit,
-    })
+    return (
+        ENDPOINT
+        + "?"
+        + urlencode(
+            {
+                "format": "geojson",
+                "starttime": start_date,
+                "endtime": end_date,
+                "minmagnitude": min_magnitude,
+                "orderby": "time-asc",
+                "limit": limit,
+            }
+        )
+    )
 
 
 def request_params(url: str) -> tuple[str, str, str, int]:
     u = urlsplit(url)
-    require(u.scheme == "https" and u.netloc == "earthquake.usgs.gov"
-            and u.path == "/fdsnws/event/1/query" and not u.fragment,
-            "Not an approved USGS earthquake endpoint")
+    require(
+        u.scheme == "https"
+        and u.netloc == "earthquake.usgs.gov"
+        and u.path == "/fdsnws/event/1/query"
+        and not u.fragment,
+        "Not an approved USGS earthquake endpoint",
+    )
     pairs = parse_qsl(u.query, strict_parsing=True, max_num_fields=6)
     q = dict(pairs)
-    require(len(pairs) == 6
-            and keys(q, "format starttime endtime minmagnitude orderby limit")
-            and q["format"] == "geojson" and q["orderby"] == "time-asc"
-            and q["limit"].isdecimal(),
-            "Not a canonical USGS earthquake query")
+    require(
+        len(pairs) == 6
+        and keys(q, "format starttime endtime minmagnitude orderby limit")
+        and q["format"] == "geojson"
+        and q["orderby"] == "time-asc"
+        and q["limit"].isdecimal(),
+        "Not a canonical USGS earthquake query",
+    )
     limit = int(q["limit"])
     canonical_url = request_url(q["starttime"], q["endtime"], q["minmagnitude"], limit)
     require(url == canonical_url, "USGS query does not match canonical request")
@@ -90,9 +112,12 @@ def parse_events(raw: bytes, limit: int = MAX_EVENTS) -> list[dict]:
         payload = json.loads(raw)
     except (ValueError, RecursionError) as exc:
         raise ValueError("Malformed USGS GeoJSON payload") from exc
-    require(isinstance(payload, dict) and payload.get("type") == "FeatureCollection"
-            and isinstance(payload.get("features"), list),
-            "Expected USGS GeoJSON FeatureCollection")
+    require(
+        isinstance(payload, dict)
+        and payload.get("type") == "FeatureCollection"
+        and isinstance(payload.get("features"), list),
+        "Expected USGS GeoJSON FeatureCollection",
+    )
     features = payload["features"]
     require(len(features) <= limit, "USGS feature count exceeds query limit")
     events: list[dict] = []
@@ -109,31 +134,36 @@ def parse_events(raw: bytes, limit: int = MAX_EVENTS) -> list[dict]:
         event_id = item.get("id")
         when_ms = props.get("time")
         require(isinstance(event_id, str) and 1 <= len(event_id) <= 64, "Invalid USGS event id")
-        require(exact_int(when_ms, -2**62, 2**62), "Invalid USGS event timestamp")
+        require(exact_int(when_ms, -(2**62), 2**62), "Invalid USGS event timestamp")
         mag = _parse_decimal(props.get("mag"))
         depth_km = _parse_decimal(coords[2])
         lon = _parse_decimal(coords[0])
         lat = _parse_decimal(coords[1])
-        events.append({
-            "id": event_id,
-            "time_ms": when_ms,
-            "mag": mag,
-            "mag_type": str(props.get("magType") or "")[:32],
-            "depth_km": depth_km,
-            "lat": lat,
-            "lon": lon,
-            "place": str(props.get("place") or "")[:200],
-            "status": str(props.get("status") or "")[:32],
-            "tsunami": int(bool(props.get("tsunami"))),
-        })
+        events.append(
+            {
+                "id": event_id,
+                "time_ms": when_ms,
+                "mag": mag,
+                "mag_type": str(props.get("magType") or "")[:32],
+                "depth_km": depth_km,
+                "lat": lat,
+                "lon": lon,
+                "place": str(props.get("place") or "")[:200],
+                "status": str(props.get("status") or "")[:32],
+                "tsunami": int(bool(props.get("tsunami"))),
+            }
+        )
     events.sort(key=lambda e: (e["time_ms"], e["id"]))
     return events
 
 
 def validate(m: dict) -> None:
     require(
-        keys(m, "schema source_acquisition start_date end_date min_magnitude limit "
-                "event_count max_magnitude events scope")
+        keys(
+            m,
+            "schema source_acquisition start_date end_date min_magnitude limit "
+            "event_count max_magnitude events scope",
+        )
         and m["schema"] == SCHEMA
         and address(m["source_acquisition"])
         and DATE_RE.fullmatch(str(m["start_date"])) is not None
@@ -150,13 +180,18 @@ def validate(m: dict) -> None:
 
 
 def derive(vault, ref: str) -> dict:
-    require(vault.manifest(ref)["schema"] == "terramind.acquisition.v1",
-            "Expected USGS acquisition manifest")
+    require(
+        vault.manifest(ref)["schema"] == "terramind.acquisition.v1",
+        "Expected USGS acquisition manifest",
+    )
     acq = vault.verify(ref)
-    require(acq["provider"] == PROVIDER and acq["origin"] == "https"
-            and acq["format"] == "usgs-comcat-geojson"
-            and 0 < acq["byte_size"] <= MAX_BYTES,
-            "Invalid USGS acquisition provenance")
+    require(
+        acq["provider"] == PROVIDER
+        and acq["origin"] == "https"
+        and acq["format"] == "usgs-comcat-geojson"
+        and 0 < acq["byte_size"] <= MAX_BYTES,
+        "Invalid USGS acquisition provenance",
+    )
     start_date, end_date, min_mag, limit = request_params(acq["source_uri"])
     events = parse_events(vault.get(acq["sha256"]), limit)
     mags = [Decimal(e["mag"]) for e in events if e["mag"] is not None]
@@ -176,8 +211,10 @@ def derive(vault, ref: str) -> dict:
 
 
 def verify_links(vault, m: dict) -> None:
-    require(derive(vault, m["source_acquisition"]) == m,
-            "USGS earthquake catalog does not reproduce from archived bytes")
+    require(
+        derive(vault, m["source_acquisition"]) == m,
+        "USGS earthquake catalog does not reproduce from archived bytes",
+    )
 
 
 def decode(vault, ref: str) -> str:
@@ -190,8 +227,15 @@ def replay(vault, ref: str) -> str:
     return ref
 
 
-def acquire(vault, start_date: str, end_date: str, min_magnitude: str = "4.0",
-            limit: int = 200, timeout: int = 20, fetcher=online.fetch) -> str:
+def acquire(
+    vault,
+    start_date: str,
+    end_date: str,
+    min_magnitude: str = "4.0",
+    limit: int = 200,
+    timeout: int = 20,
+    fetcher=online.fetch,
+) -> str:
     """Fetch one bounded USGS ComCat GeoJSON window with durable provider throttling."""
     url = request_url(start_date, end_date, min_magnitude, limit)
     require(exact_int(timeout, 2, 30), "Invalid USGS request timeout")
@@ -207,29 +251,35 @@ def acquire(vault, start_date: str, end_date: str, min_magnitude: str = "4.0",
             raw, headers = fetcher({"provider": "usgs", "url": url}, timeout, MAX_BYTES)
         except online.FetchError as exc:
             if exc.retryable:
-                online._pace(db, "usgs", max(2, exc.retry_after or (30 if exc.code == "http-429" else 2)))
+                online._pace(
+                    db, "usgs", max(2, exc.retry_after or (30 if exc.code == "http-429" else 2))
+                )
             raise
-        require(isinstance(raw, bytes) and 0 < len(raw) <= MAX_BYTES,
-                "USGS response exceeds byte budget")
+        require(
+            isinstance(raw, bytes) and 0 < len(raw) <= MAX_BYTES,
+            "USGS response exceeds byte budget",
+        )
         parse_events(raw, limit)
-        ref = vault.publish_manifest({
-            "schema": "terramind.acquisition.v1",
-            "acquisition_id": uuid.uuid4().hex,
-            "started_at": started,
-            "acquired_at": utc(),
-            "origin": "https",
-            "metadata_origin": "operator_supplied",
-            "source_uri": url,
-            "provider": PROVIDER,
-            "dataset_version": "fdsnws-event-1",
-            "format": "usgs-comcat-geojson",
-            "rights": "Public Domain (USGS)",
-            "processing_level": "catalog-events",
-            "content_type": headers.get("content-type", ""),
-            "etag": headers.get("etag", ""),
-            "last_modified": headers.get("last-modified", ""),
-            "expected_sha256": None,
-            "byte_size": len(raw),
-            "sha256": vault.put(raw),
-        })
+        ref = vault.publish_manifest(
+            {
+                "schema": "terramind.acquisition.v1",
+                "acquisition_id": uuid.uuid4().hex,
+                "started_at": started,
+                "acquired_at": utc(),
+                "origin": "https",
+                "metadata_origin": "operator_supplied",
+                "source_uri": url,
+                "provider": PROVIDER,
+                "dataset_version": "fdsnws-event-1",
+                "format": "usgs-comcat-geojson",
+                "rights": "Public Domain (USGS)",
+                "processing_level": "catalog-events",
+                "content_type": headers.get("content-type", ""),
+                "etag": headers.get("etag", ""),
+                "last_modified": headers.get("last-modified", ""),
+                "expected_sha256": None,
+                "byte_size": len(raw),
+                "sha256": vault.put(raw),
+            }
+        )
         return decode(vault, ref)

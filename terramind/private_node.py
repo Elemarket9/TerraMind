@@ -2,6 +2,7 @@
 
 This is a privacy profile for trusted TerraMind code, not an OS sandbox.
 """
+
 from pathlib import Path
 import os
 import stat
@@ -10,7 +11,8 @@ import sys
 # Explicitly reviewed, local-only operations. New CLI operations must be
 # classified before they can run here; external acquisition and sharing are
 # intentionally unavailable. All scientific validation remains unchanged.
-LOCAL_COMMANDS = frozenset("""
+LOCAL_COMMANDS = frozenset(
+    """
 ingest-ghcn ingest-ghcn-harvest verify manifest observations replay
 queue-status catalog-entries replay-catalog decode-glm join-scene
 replay-lightning decode-goes replay-raster analyze-raster replay-raster-analysis
@@ -32,7 +34,8 @@ research-plan research-run research-status research-replay cycle-plan cycle-stat
 world-evolve-run world-evolve-assess world-evolution-replay world-repair-audit
 transfer-policy transfer-dossier transfer-event transfer-import-event
 transfer-register transfer-status transfer-untrust transfer-feedback transfer-replay
-""".split())
+""".split()
+)
 
 
 def require_local_command(command: str) -> None:
@@ -58,10 +61,21 @@ def prepare_vault(root: Path) -> None:
 
 def deny_external(event: str, args: tuple) -> None:
     """Block Python-audited network access and child process execution."""
-    if (event.startswith("socket.") or event in {
-            "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn",
-            "os.spawn", "os.fork", "os.forkpty", "os.startfile"
-    } or event.startswith("os.startfile/")):
+    if (
+        event.startswith("socket.")
+        or event
+        in {
+            "subprocess.Popen",
+            "os.system",
+            "os.exec",
+            "os.posix_spawn",
+            "os.spawn",
+            "os.fork",
+            "os.forkpty",
+            "os.startfile",
+        }
+        or event.startswith("os.startfile/")
+    ):
         raise PermissionError("Private research profile blocks network and child process access")
 
 
@@ -71,6 +85,7 @@ def entrypoint() -> int:
     os.umask(0o077)
     sys.addaudithook(deny_external)
     from .__main__ import main
+
     return main(private=True)
 
 

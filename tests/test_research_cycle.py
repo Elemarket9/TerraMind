@@ -1,4 +1,5 @@
 """Exercise the real world validators; network fixtures are not discoveries."""
+
 from pathlib import Path
 import subprocess
 import sys
@@ -17,11 +18,24 @@ TS = "2026-12-29T12:00:00+00:00"
 
 def fixture(job, timeout, limit):
     if job["provider"] == "crossref":
-        response = {"status": "ok", "message": {"items": [
-            {"DOI": "10.1234/fixture", "title": ["Paper title"], "type": "dataset"}]}}
+        response = {
+            "status": "ok",
+            "message": {
+                "items": [{"DOI": "10.1234/fixture", "title": ["Paper title"], "type": "dataset"}]
+            },
+        }
     else:
-        response = {"data": [{"attributes": {"doi": "10.1234/fixture", "titles": [{"title": "Dataset title"}],
-                                              "types": {"resourceTypeGeneral": "Dataset"}}}]}
+        response = {
+            "data": [
+                {
+                    "attributes": {
+                        "doi": "10.1234/fixture",
+                        "titles": [{"title": "Dataset title"}],
+                        "types": {"resourceTypeGeneral": "Dataset"},
+                    }
+                }
+            ]
+        }
     return canonical(response), {"content-type": "application/json"}
 
 
@@ -31,8 +45,10 @@ class ResearchCycleTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.v = Vault(Path(tmp.name))
         real_advance = online.advance
+
         def advance(vault, root, limit, attempts, timeout, byte_limit):
             return real_advance(vault, root, limit, attempts, timeout, byte_limit, fetcher=fixture)
+
         self.online_patch = patch.object(cycle.online, "advance", side_effect=advance)
         self.online_patch.start()
         self.addCleanup(self.online_patch.stop)
@@ -80,10 +96,13 @@ class ResearchCycleTests(unittest.TestCase):
         plan = cycle.freeze(self.v, models=[MATH, PHYSICS], providers=["crossref"], created_at=TS)
         self.online_patch.stop()
         real = online.advance
+
         def fail(*args):
             raise online.FetchError("http-429", True, 120)
+
         def throttled(vault, root, limit, attempts, timeout, byte_limit):
             return real(vault, root, limit, attempts, timeout, byte_limit, fetcher=fail)
+
         with patch.object(cycle.online, "advance", side_effect=throttled):
             list(cycle.advance(self.v, plan, local_limit=1, online_limit=2))
             list(cycle.advance(self.v, plan, local_limit=1, online_limit=2))

@@ -10,6 +10,15 @@ permissions:
   contents: read
 
 jobs:
+  format:
+    name: Format Check (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-ruff@v3
+      - name: Verify PEP 8 formatting
+        run: ruff format --check terramind tests
+
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

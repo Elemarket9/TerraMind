@@ -1,4 +1,5 @@
 """Command-line interface for an independently operated TerraMind node."""
+
 import argparse
 import json
 import sys
@@ -14,15 +15,21 @@ def main(argv=None, *, private=False) -> int:
     if private:
         from .private_node import default_vault, prepare_vault, require_local_command
     parser = argparse.ArgumentParser(description="TerraMind Barsack Foundation")
-    parser.add_argument("--vault", type=Path, default=default_vault() if private else Path(".terramind-vault"))
+    parser.add_argument(
+        "--vault", type=Path, default=default_vault() if private else Path(".terramind-vault")
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     local = sub.add_parser("ingest-ghcn", help="Ingest existing GHCN-Daily files offline")
     local.add_argument("station")
     for name in ("stations", "daily", "version"):
         local.add_argument("--" + name, required=True, type=Path)
-    fetch_cpp = sub.add_parser("fetch-ghcn-native", help="Fetch station(s) through the C++ Harvester")
+    fetch_cpp = sub.add_parser(
+        "fetch-ghcn-native", help="Fetch station(s) through the C++ Harvester"
+    )
     fetch_cpp.add_argument("stations", nargs="+")
-    fetch_cpp.add_argument("--harvester", type=Path, default=Path("harvester/build/terramind_harvester"))
+    fetch_cpp.add_argument(
+        "--harvester", type=Path, default=Path("harvester/build/terramind_harvester")
+    )
     fetch_cpp.add_argument("--quota-bytes", type=int, default=1024**3)
     fetch_cpp.add_argument("--concurrency", type=int, default=4)
     native = sub.add_parser("ingest-ghcn-harvest", help="Decode verified native NOAA acquisitions")
@@ -37,11 +44,17 @@ def main(argv=None, *, private=False) -> int:
     enqueue.add_argument("url")
     for name in ("provider", "version", "format", "rights", "level"):
         enqueue.add_argument("--" + name, required=True)
-    enqueue.add_argument("--max-bytes", type=int, default=128*1024*1024)
+    enqueue.add_argument("--max-bytes", type=int, default=128 * 1024 * 1024)
     enqueue.add_argument("--expected-sha256")
-    enqueue.add_argument("--repeat", action="store_true", help="Create a fresh acquisition of the same source")
-    run_queue = sub.add_parser("queue-run", help="Recover and execute pending native acquisition jobs")
-    run_queue.add_argument("--harvester", type=Path, default=Path("harvester/build/terramind_harvester"))
+    enqueue.add_argument(
+        "--repeat", action="store_true", help="Create a fresh acquisition of the same source"
+    )
+    run_queue = sub.add_parser(
+        "queue-run", help="Recover and execute pending native acquisition jobs"
+    )
+    run_queue.add_argument(
+        "--harvester", type=Path, default=Path("harvester/build/terramind_harvester")
+    )
     run_queue.add_argument("--quota-bytes", type=int, default=1024**3)
     run_queue.add_argument("--limit", type=int, default=100)
     run_queue.add_argument("--concurrency", type=int, default=4)
@@ -50,335 +63,525 @@ def main(argv=None, *, private=False) -> int:
     sub.add_parser("queue-status", help="Inspect durable native acquisition jobs")
     retry_queue = sub.add_parser("queue-retry", help="Explicitly requeue a failed acquisition")
     retry_queue.add_argument("job_id")
-    catalog = sub.add_parser("discover", help="Archive and index bounded NASA or Copernicus catalog results")
-    catalog.add_argument("provider", choices=("nasa","copernicus"))
+    catalog = sub.add_parser(
+        "discover", help="Archive and index bounded NASA or Copernicus catalog results"
+    )
+    catalog.add_argument("provider", choices=("nasa", "copernicus"))
     catalog.add_argument("collection")
-    catalog.add_argument("--start",required=True)
-    catalog.add_argument("--end",required=True)
+    catalog.add_argument("--start", required=True)
+    catalog.add_argument("--end", required=True)
     catalog.add_argument("--bbox", help="west,south,east,north")
-    catalog.add_argument("--limit",type=int,default=50)
-    catalog.add_argument("--page-size",type=int,default=20)
-    catalog.add_argument("--max-pages",type=int,default=10)
+    catalog.add_argument("--limit", type=int, default=50)
+    catalog.add_argument("--page-size", type=int, default=20)
+    catalog.add_argument("--max-pages", type=int, default=10)
     catalog.add_argument("--version")
-    goes=sub.add_parser("discover-goes",help="Discover public, lower-level NOAA GOES L1b radiance products")
-    goes.add_argument("satellite",type=int,choices=(16,17,18,19))
-    goes.add_argument("--hour",required=True)
-    goes.add_argument("--sector",choices=("M1","M2","C","F"),required=True)
-    goes.add_argument("--band",type=int,required=True)
-    goes.add_argument("--mode",type=int,default=6)
-    goes.add_argument("--limit",type=int,default=10)
-    goes.add_argument("--page-size",type=int,default=20)
-    goes.add_argument("--max-pages",type=int,default=10)
-    glm=sub.add_parser("discover-glm",help="Discover public NOAA GOES GLM L2 lightning products")
-    glm.add_argument("satellite",type=int,choices=(16,17,18,19))
-    glm.add_argument("--hour",required=True)
-    glm.add_argument("--limit",type=int,default=20)
-    glm.add_argument("--page-size",type=int,default=20)
-    glm.add_argument("--max-pages",type=int,default=10)
-    sub.add_parser("decode-glm",help="Decode NOAA GLM native flash observations").add_argument("address")
-    match_scene=sub.add_parser("join-scene",help="Match GLM flash intervals and nominal centroids to ABI scenes")
-    match_scene.add_argument("--rasters",nargs="+",required=True)
-    match_scene.add_argument("--lightning",nargs="+",required=True)
-    sub.add_parser("replay-lightning",help="Replay native GLM or heterogeneous scene context").add_argument("address")
-    sub.add_parser("decode-goes",help="Decode verified NOAA GOES native radiance").add_argument("address")
-    sub.add_parser("replay-raster",help="Reproduce packed and calibrated raster from original NetCDF").add_argument("address")
-    raster_analysis=sub.add_parser("analyze-raster",help="Find past-only temporal radiance candidates and spatial groups")
+    goes = sub.add_parser(
+        "discover-goes", help="Discover public, lower-level NOAA GOES L1b radiance products"
+    )
+    goes.add_argument("satellite", type=int, choices=(16, 17, 18, 19))
+    goes.add_argument("--hour", required=True)
+    goes.add_argument("--sector", choices=("M1", "M2", "C", "F"), required=True)
+    goes.add_argument("--band", type=int, required=True)
+    goes.add_argument("--mode", type=int, default=6)
+    goes.add_argument("--limit", type=int, default=10)
+    goes.add_argument("--page-size", type=int, default=20)
+    goes.add_argument("--max-pages", type=int, default=10)
+    glm = sub.add_parser("discover-glm", help="Discover public NOAA GOES GLM L2 lightning products")
+    glm.add_argument("satellite", type=int, choices=(16, 17, 18, 19))
+    glm.add_argument("--hour", required=True)
+    glm.add_argument("--limit", type=int, default=20)
+    glm.add_argument("--page-size", type=int, default=20)
+    glm.add_argument("--max-pages", type=int, default=10)
+    sub.add_parser("decode-glm", help="Decode NOAA GLM native flash observations").add_argument(
+        "address"
+    )
+    match_scene = sub.add_parser(
+        "join-scene", help="Match GLM flash intervals and nominal centroids to ABI scenes"
+    )
+    match_scene.add_argument("--rasters", nargs="+", required=True)
+    match_scene.add_argument("--lightning", nargs="+", required=True)
+    sub.add_parser(
+        "replay-lightning", help="Replay native GLM or heterogeneous scene context"
+    ).add_argument("address")
+    sub.add_parser("decode-goes", help="Decode verified NOAA GOES native radiance").add_argument(
+        "address"
+    )
+    sub.add_parser(
+        "replay-raster", help="Reproduce packed and calibrated raster from original NetCDF"
+    ).add_argument("address")
+    raster_analysis = sub.add_parser(
+        "analyze-raster", help="Find past-only temporal radiance candidates and spatial groups"
+    )
     raster_analysis.add_argument("target")
-    raster_analysis.add_argument("--history",nargs="+",required=True)
-    raster_analysis.add_argument("--min-history",type=int,default=3)
-    raster_analysis.add_argument("--threshold",default="4")
-    sub.add_parser("replay-raster-analysis",help="Reproduce archived temporal spatial analysis").add_argument("address")
-    catalog_show=sub.add_parser("catalog-entries",help="Inspect archived discovery results")
+    raster_analysis.add_argument("--history", nargs="+", required=True)
+    raster_analysis.add_argument("--min-history", type=int, default=3)
+    raster_analysis.add_argument("--threshold", default="4")
+    sub.add_parser(
+        "replay-raster-analysis", help="Reproduce archived temporal spatial analysis"
+    ).add_argument("address")
+    catalog_show = sub.add_parser("catalog-entries", help="Inspect archived discovery results")
     catalog_show.add_argument("address")
-    sub.add_parser("replay-catalog",help="Rebuild catalog index from archived pages").add_argument("address")
-    catalog_queue=sub.add_parser("catalog-queue",help="Queue an explicitly selected catalog download candidate")
+    sub.add_parser("replay-catalog", help="Rebuild catalog index from archived pages").add_argument(
+        "address"
+    )
+    catalog_queue = sub.add_parser(
+        "catalog-queue", help="Queue an explicitly selected catalog download candidate"
+    )
     catalog_queue.add_argument("address")
-    catalog_queue.add_argument("index",type=int,help="Zero-based catalog entry")
-    catalog_queue.add_argument("--candidate",type=int,default=0)
-    for name in ("rights","format","level"):
-        catalog_queue.add_argument("--"+name,required=True)
-    catalog_queue.add_argument("--max-bytes",type=int,default=128*1024*1024)
+    catalog_queue.add_argument("index", type=int, help="Zero-based catalog entry")
+    catalog_queue.add_argument("--candidate", type=int, default=0)
+    for name in ("rights", "format", "level"):
+        catalog_queue.add_argument("--" + name, required=True)
+    catalog_queue.add_argument("--max-bytes", type=int, default=128 * 1024 * 1024)
     catalog_queue.add_argument("--expected-sha256")
-    analysis=sub.add_parser("analyze",help="Discover past-only rolling-median/MAD anomaly candidates")
+    analysis = sub.add_parser(
+        "analyze", help="Discover past-only rolling-median/MAD anomaly candidates"
+    )
     analysis.add_argument("snapshot")
-    analysis.add_argument("--window",type=int,default=90)
-    analysis.add_argument("--min-history",type=int,default=20)
-    analysis.add_argument("--threshold",default="4")
-    sub.add_parser("analysis-results",help="Read archived anomaly candidates").add_argument("address")
-    sub.add_parser("replay-analysis",help="Reproduce an analysis from archived input").add_argument("address")
-    temporal=sub.add_parser("analyze-temporal", help="Learn past-year seasonal and multiscale shifts")
+    analysis.add_argument("--window", type=int, default=90)
+    analysis.add_argument("--min-history", type=int, default=20)
+    analysis.add_argument("--threshold", default="4")
+    sub.add_parser("analysis-results", help="Read archived anomaly candidates").add_argument(
+        "address"
+    )
+    sub.add_parser(
+        "replay-analysis", help="Reproduce an analysis from archived input"
+    ).add_argument("address")
+    temporal = sub.add_parser(
+        "analyze-temporal", help="Learn past-year seasonal and multiscale shifts"
+    )
     temporal.add_argument("snapshot")
     temporal.add_argument("element")
-    temporal.add_argument("--years",type=int,default=10)
-    temporal.add_argument("--radius",type=int,default=15)
-    temporal.add_argument("--min-years",type=int,default=3)
-    temporal.add_argument("--threshold",default="4")
-    temporal.add_argument("--scales",type=int,nargs="+",default=[7,30])
-    temporal.add_argument("--reference-days",type=int,default=90)
-    association=sub.add_parser("associate-temporal",help="Compare date-matched residuals across distinct stations")
+    temporal.add_argument("--years", type=int, default=10)
+    temporal.add_argument("--radius", type=int, default=15)
+    temporal.add_argument("--min-years", type=int, default=3)
+    temporal.add_argument("--threshold", default="4")
+    temporal.add_argument("--scales", type=int, nargs="+", default=[7, 30])
+    temporal.add_argument("--reference-days", type=int, default=90)
+    association = sub.add_parser(
+        "associate-temporal", help="Compare date-matched residuals across distinct stations"
+    )
     association.add_argument("left")
     association.add_argument("right")
-    for field in ("start","split","end"):
-        association.add_argument("--"+field,required=True)
-    association.add_argument("--minimum",type=int,default=60)
-    sub.add_parser("replay-temporal",help="Replay seasonal or association analysis").add_argument("address")
-    ocean=sub.add_parser("ocean-queue",help="Queue bounded NOAA CO-OPS water level observations")
-    ocean.add_argument("station");ocean.add_argument("start");ocean.add_argument("end")
-    ocean.add_argument("--repeat",action="store_true",help="Acquire a fresh revision of the same interval")
-    sub.add_parser("ocean-decode",help="Decode verified source water levels and QC flags").add_argument("address")
-    sub.add_parser("ocean-replay",help="Replay coastal water level or ocean surface temperature evidence").add_argument("address")
-    sub.add_parser("decode-solar",help="Decode optical sunspot or solar radio observations").add_argument("address")
-    sub.add_parser("replay-solar",help="Replay a solar series").add_argument("address")
-    sub.add_parser("register-challenge",help="Archive a fixed challenge protocol before evaluation").add_argument("plan",type=Path)
-    challenge=sub.add_parser("challenge",help="Evaluate evidence and counterevidence against a fixed protocol")
-    for name in ("plan","left","right"):
+    for field in ("start", "split", "end"):
+        association.add_argument("--" + field, required=True)
+    association.add_argument("--minimum", type=int, default=60)
+    sub.add_parser("replay-temporal", help="Replay seasonal or association analysis").add_argument(
+        "address"
+    )
+    ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
+    ocean.add_argument("station")
+    ocean.add_argument("start")
+    ocean.add_argument("end")
+    ocean.add_argument(
+        "--repeat", action="store_true", help="Acquire a fresh revision of the same interval"
+    )
+    sub.add_parser(
+        "ocean-decode", help="Decode verified source water levels and QC flags"
+    ).add_argument("address")
+    sub.add_parser(
+        "ocean-replay", help="Replay coastal water level or ocean surface temperature evidence"
+    ).add_argument("address")
+    sub.add_parser(
+        "decode-solar", help="Decode optical sunspot or solar radio observations"
+    ).add_argument("address")
+    sub.add_parser("replay-solar", help="Replay a solar series").add_argument("address")
+    sub.add_parser(
+        "register-challenge", help="Archive a fixed challenge protocol before evaluation"
+    ).add_argument("plan", type=Path)
+    challenge = sub.add_parser(
+        "challenge", help="Evaluate evidence and counterevidence against a fixed protocol"
+    )
+    for name in ("plan", "left", "right"):
         challenge.add_argument(name)
-    sub.add_parser("replay-challenge",help="Reproduce a challenge report").add_argument("address")
-    kep=sub.add_parser("decode-kepler",help="Decode original public Kepler light curve")
+    sub.add_parser("replay-challenge", help="Reproduce a challenge report").add_argument("address")
+    kep = sub.add_parser("decode-kepler", help="Decode original public Kepler light curve")
     kep.add_argument("address")
-    kep.add_argument("--mirror",help="Matching public MAST cloud archive acquisition")
-    sub.add_parser("replay-kepler",help="Replay native photometry").add_argument("address")
-    dim=sub.add_parser("discover-dimming",help="Search training-only periodic box-dimming hypotheses")
+    kep.add_argument("--mirror", help="Matching public MAST cloud archive acquisition")
+    sub.add_parser("replay-kepler", help="Replay native photometry").add_argument("address")
+    dim = sub.add_parser(
+        "discover-dimming", help="Search training-only periodic box-dimming hypotheses"
+    )
     dim.add_argument("training")
-    dim.add_argument("--min-period",type=float,default=0.5)
-    dim.add_argument("--max-period",type=float,default=10.)
-    dim.add_argument("--grid-points",type=int,default=12000)
-    dim.add_argument("--durations",type=float,nargs="+",default=[0.04,0.06,0.08,0.10,0.12,0.16])
-    sub.add_parser("replay-dimming",help="Reproduce GENESIS training search").add_argument("address")
-    dimcheck=sub.add_parser("challenge-dimming",help="Test frozen ephemeris in later quarters")
+    dim.add_argument("--min-period", type=float, default=0.5)
+    dim.add_argument("--max-period", type=float, default=10.0)
+    dim.add_argument("--grid-points", type=int, default=12000)
+    dim.add_argument(
+        "--durations", type=float, nargs="+", default=[0.04, 0.06, 0.08, 0.10, 0.12, 0.16]
+    )
+    sub.add_parser("replay-dimming", help="Reproduce GENESIS training search").add_argument(
+        "address"
+    )
+    dimcheck = sub.add_parser("challenge-dimming", help="Test frozen ephemeris in later quarters")
     dimcheck.add_argument("hypothesis")
-    dimcheck.add_argument("holdouts",nargs="+")
-    dimcheck.add_argument("--minimum-events",type=int,default=5)
-    dimcheck.add_argument("--positive-fraction",type=float,default=0.75)
-    dimcheck.add_argument("--minimum-margin",type=float,default=0.0001)
-    dimcheck.add_argument("--minimum-coverage",type=float,default=0.5)
-    sub.add_parser("replay-dimming-challenge",help="Replay frozen ephemeris challenge").add_argument("address")
-    dream=sub.add_parser("dream-propose",help="Learn and compare competing photometric models")
+    dimcheck.add_argument("holdouts", nargs="+")
+    dimcheck.add_argument("--minimum-events", type=int, default=5)
+    dimcheck.add_argument("--positive-fraction", type=float, default=0.75)
+    dimcheck.add_argument("--minimum-margin", type=float, default=0.0001)
+    dimcheck.add_argument("--minimum-coverage", type=float, default=0.5)
+    sub.add_parser(
+        "replay-dimming-challenge", help="Replay frozen ephemeris challenge"
+    ).add_argument("address")
+    dream = sub.add_parser("dream-propose", help="Learn and compare competing photometric models")
     dream.add_argument("training")
-    dream.add_argument("--min-period",type=float,default=0.2)
-    dream.add_argument("--max-period",type=float,default=15.)
-    dream.add_argument("--grid-points",type=int,default=12000)
-    dream.add_argument("--fit-fraction",type=float,default=0.7)
-    dream.add_argument("--channel",choices=("pdc","sap"),default="pdc")
-    sub.add_parser("replay-dream",help="Replay automatic candidate generation").add_argument("address")
-    dreamcheck=sub.add_parser("dream-challenge",help="Challenge frozen competing models on later observations")
+    dream.add_argument("--min-period", type=float, default=0.2)
+    dream.add_argument("--max-period", type=float, default=15.0)
+    dream.add_argument("--grid-points", type=int, default=12000)
+    dream.add_argument("--fit-fraction", type=float, default=0.7)
+    dream.add_argument("--channel", choices=("pdc", "sap"), default="pdc")
+    sub.add_parser("replay-dream", help="Replay automatic candidate generation").add_argument(
+        "address"
+    )
+    dreamcheck = sub.add_parser(
+        "dream-challenge", help="Challenge frozen competing models on later observations"
+    )
     dreamcheck.add_argument("proposal")
-    dreamcheck.add_argument("holdouts",nargs="+")
-    dreamcheck.add_argument("--calibration-fraction",type=float,default=0.15)
-    dreamcheck.add_argument("--minimum-improvement",type=float,default=0.05)
-    dreamcheck.add_argument("--minimum-coverage",type=float,default=0.5)
-    sub.add_parser("replay-dream-challenge",help="Replay all DREAM evidence").add_argument("address")
-    oracle=sub.add_parser("oracle-fit",help="Fit, select and calibrate daily forecast models in disjoint intervals")
+    dreamcheck.add_argument("holdouts", nargs="+")
+    dreamcheck.add_argument("--calibration-fraction", type=float, default=0.15)
+    dreamcheck.add_argument("--minimum-improvement", type=float, default=0.05)
+    dreamcheck.add_argument("--minimum-coverage", type=float, default=0.5)
+    sub.add_parser("replay-dream-challenge", help="Replay all DREAM evidence").add_argument(
+        "address"
+    )
+    oracle = sub.add_parser(
+        "oracle-fit", help="Fit, select and calibrate daily forecast models in disjoint intervals"
+    )
     oracle.add_argument("source")
-    for field in ("fit-start","fit-end","selection-end","calibration-end"):
-        oracle.add_argument("--"+field,required=True)
+    for field in ("fit-start", "fit-end", "selection-end", "calibration-end"):
+        oracle.add_argument("--" + field, required=True)
     oracle.add_argument("--element")
-    oracle.add_argument("--horizons",nargs="+",type=int,default=[1,7,30])
-    oracle.add_argument("--alpha",type=float,default=0.1)
-    oracle.add_argument("--regularization",type=float,default=10.)
-    oracle.add_argument("--minimum",type=int,default=180)
-    ev=sub.add_parser("oracle-evaluate",help="Evaluate frozen model on a later historical period")
-    ev.add_argument("model");ev.add_argument("source");ev.add_argument("--end",required=True)
-    ev.add_argument("--rolling-days",type=int)
-    ev.add_argument("--minimum-resolved",type=int,default=180)
-    issue=sub.add_parser("oracle-issue",help="Record prospective forecasts at current UTC time")
-    issue.add_argument("model");issue.add_argument("source")
-    issue.add_argument("--rolling-days",type=int)
-    issue.add_argument("--minimum-resolved",type=int,default=180)
-    resolve=sub.add_parser("oracle-resolve",help="Score past issuance from a later native acquisition")
-    resolve.add_argument("issuance");resolve.add_argument("source")
-    sub.add_parser("replay-oracle",help="Replay ORACLE artifacts").add_argument("address")
-    symbolic=sub.add_parser("discover-formula",help="Generate empirical mathematical expression trees from observations")
-    symbolic.add_argument("left");symbolic.add_argument("right")
-    for field in ("fit-start","fit-end","selection-end"):
-        symbolic.add_argument("--"+field,required=True)
-    symbolic.add_argument("--left-element");symbolic.add_argument("--right-element")
-    symbolic.add_argument("--max-nodes",type=int,default=7)
-    symbolic.add_argument("--beam",type=int,default=12)
-    symbolic.add_argument("--penalty",type=float,default=0.005)
-    symbolic.add_argument("--minimum",type=int,default=180)
-    sub.add_parser("replay-formula",help="Replay symbolic search").add_argument("address")
-    symcheck=sub.add_parser("challenge-formula",help="Challenge frozen formula on later observations")
-    symcheck.add_argument("proposal");symcheck.add_argument("--end",required=True)
-    symcheck.add_argument("--minimum-improvement",type=float,default=0.05)
-    symcheck.add_argument("--minimum-coverage",type=float,default=0.7)
-    sub.add_parser("replay-formula-challenge",help="Replay formula challenge").add_argument("address")
-    retrain=sub.add_parser("evolution-retrain",help="Create a later research model candidate")
-    retrain.add_argument("incumbent");retrain.add_argument("source")
-    for field in ("fit-start","fit-end","selection-end","calibration-end"):
-        retrain.add_argument("--"+field,required=True)
-    assess=sub.add_parser("evolution-assess",help="Compare candidate and incumbent on matched later outcomes")
-    assess.add_argument("incumbent");assess.add_argument("candidate");assess.add_argument("source")
-    assess.add_argument("--start",required=True);assess.add_argument("--end",required=True)
-    assess.add_argument("--minimum",type=int,default=90)
-    assess.add_argument("--minimum-coverage",type=float,default=0.7)
-    assess.add_argument("--minimum-gain",type=float,default=0.02)
-    assess.add_argument("--maximum-score-regression",type=float,default=0.05)
-    assess.add_argument("--minimum-interval-coverage",type=float,default=0.8)
-    sub.add_parser("replay-evolution",help="Replay model assessment").add_argument("address")
-    sub.add_parser("evolution-init",help="Initialize local research model registry").add_argument("model")
-    ap=sub.add_parser("evolution-apply",help="Record evidence-gated local research promotion or rejection")
-    ap.add_argument("assessment");ap.add_argument("--expected-head",required=True)
-    rb=sub.add_parser("evolution-rollback",help="Append rollback to prior local research model")
-    rb.add_argument("--expected-head",required=True);rb.add_argument("--reason",required=True)
-    sub.add_parser("evolution-status",help="Inspect local versioned research events")
-    wild=sub.add_parser("wild-dream",help="Generate a broad population of speculative mathematical hypotheses")
+    oracle.add_argument("--horizons", nargs="+", type=int, default=[1, 7, 30])
+    oracle.add_argument("--alpha", type=float, default=0.1)
+    oracle.add_argument("--regularization", type=float, default=10.0)
+    oracle.add_argument("--minimum", type=int, default=180)
+    ev = sub.add_parser(
+        "oracle-evaluate", help="Evaluate frozen model on a later historical period"
+    )
+    ev.add_argument("model")
+    ev.add_argument("source")
+    ev.add_argument("--end", required=True)
+    ev.add_argument("--rolling-days", type=int)
+    ev.add_argument("--minimum-resolved", type=int, default=180)
+    issue = sub.add_parser("oracle-issue", help="Record prospective forecasts at current UTC time")
+    issue.add_argument("model")
+    issue.add_argument("source")
+    issue.add_argument("--rolling-days", type=int)
+    issue.add_argument("--minimum-resolved", type=int, default=180)
+    resolve = sub.add_parser(
+        "oracle-resolve", help="Score past issuance from a later native acquisition"
+    )
+    resolve.add_argument("issuance")
+    resolve.add_argument("source")
+    sub.add_parser("replay-oracle", help="Replay ORACLE artifacts").add_argument("address")
+    symbolic = sub.add_parser(
+        "discover-formula",
+        help="Generate empirical mathematical expression trees from observations",
+    )
+    symbolic.add_argument("left")
+    symbolic.add_argument("right")
+    for field in ("fit-start", "fit-end", "selection-end"):
+        symbolic.add_argument("--" + field, required=True)
+    symbolic.add_argument("--left-element")
+    symbolic.add_argument("--right-element")
+    symbolic.add_argument("--max-nodes", type=int, default=7)
+    symbolic.add_argument("--beam", type=int, default=12)
+    symbolic.add_argument("--penalty", type=float, default=0.005)
+    symbolic.add_argument("--minimum", type=int, default=180)
+    sub.add_parser("replay-formula", help="Replay symbolic search").add_argument("address")
+    symcheck = sub.add_parser(
+        "challenge-formula", help="Challenge frozen formula on later observations"
+    )
+    symcheck.add_argument("proposal")
+    symcheck.add_argument("--end", required=True)
+    symcheck.add_argument("--minimum-improvement", type=float, default=0.05)
+    symcheck.add_argument("--minimum-coverage", type=float, default=0.7)
+    sub.add_parser("replay-formula-challenge", help="Replay formula challenge").add_argument(
+        "address"
+    )
+    retrain = sub.add_parser("evolution-retrain", help="Create a later research model candidate")
+    retrain.add_argument("incumbent")
+    retrain.add_argument("source")
+    for field in ("fit-start", "fit-end", "selection-end", "calibration-end"):
+        retrain.add_argument("--" + field, required=True)
+    assess = sub.add_parser(
+        "evolution-assess", help="Compare candidate and incumbent on matched later outcomes"
+    )
+    assess.add_argument("incumbent")
+    assess.add_argument("candidate")
+    assess.add_argument("source")
+    assess.add_argument("--start", required=True)
+    assess.add_argument("--end", required=True)
+    assess.add_argument("--minimum", type=int, default=90)
+    assess.add_argument("--minimum-coverage", type=float, default=0.7)
+    assess.add_argument("--minimum-gain", type=float, default=0.02)
+    assess.add_argument("--maximum-score-regression", type=float, default=0.05)
+    assess.add_argument("--minimum-interval-coverage", type=float, default=0.8)
+    sub.add_parser("replay-evolution", help="Replay model assessment").add_argument("address")
+    sub.add_parser("evolution-init", help="Initialize local research model registry").add_argument(
+        "model"
+    )
+    ap = sub.add_parser(
+        "evolution-apply", help="Record evidence-gated local research promotion or rejection"
+    )
+    ap.add_argument("assessment")
+    ap.add_argument("--expected-head", required=True)
+    rb = sub.add_parser("evolution-rollback", help="Append rollback to prior local research model")
+    rb.add_argument("--expected-head", required=True)
+    rb.add_argument("--reason", required=True)
+    sub.add_parser("evolution-status", help="Inspect local versioned research events")
+    wild = sub.add_parser(
+        "wild-dream", help="Generate a broad population of speculative mathematical hypotheses"
+    )
     wild.add_argument("training")
-    wild.add_argument("--count",type=int,default=1200)
-    wild.add_argument("--seed",type=int,default=1729)
-    wild.add_argument("--max-terms",type=int,default=10)
-    wild.add_argument("--max-depth",type=int,default=6)
-    wild.add_argument("--max-nodes",type=int,default=160)
-    wild.add_argument("--channel",choices=("sap","pdc"),default="sap")
-    wild.add_argument("--min-period",type=float,default=.2)
-    wild.add_argument("--max-period",type=float,default=15.)
-    sub.add_parser("replay-wild",help="Replay broad hypothesis generation").add_argument("address")
-    cold=sub.add_parser("cold-screen",help="Screen every hypothesis against strong baselines")
-    cold.add_argument("proposal");cold.add_argument("--min-gain",type=float,default=.05)
-    cold.add_argument("--max-finalists",type=int,default=3)
-    sub.add_parser("replay-cold-screen",help="Replay cold screening").add_argument("address")
-    confirm=sub.add_parser("cold-confirm",help="Challenge frozen survivors against later quarters")
-    confirm.add_argument("screen");confirm.add_argument("holdouts",nargs="+")
-    confirm.add_argument("--minimum-gain",type=float,default=.05)
-    confirm.add_argument("--minimum-coverage",type=float,default=.5)
-    sub.add_parser("replay-cold-confirm",help="Replay later confirmation").add_argument("address")
-    keygen=sub.add_parser("peer-keygen",help="Generate an independent local Ed25519 node identity")
-    keygen.add_argument("key",type=Path)
-    export=sub.add_parser("peer-export",help="Sign explicitly selected research evidence for sharing")
-    export.add_argument("output",type=Path);export.add_argument("roots",nargs="+")
-    export.add_argument("--key",required=True,type=Path)
-    export.add_argument("--acknowledge-rights",action="store_true")
-    export.add_argument("--noncommercial",action="store_true")
-    export.add_argument("--max-bytes",type=int,default=512*1024*1024)
-    imp=sub.add_parser("peer-import",help="Verify and import a pinned-peer signed bundle")
-    imp.add_argument("bundle",type=Path);imp.add_argument("--trusted",required=True)
-    imp.add_argument("--allow-noncommercial",action="store_true")
-    imp.add_argument("--max-bytes",type=int,default=512*1024*1024)
-    pf=sub.add_parser("peer-fetch",help="Pull a signed evidence bundle from an explicit peer")
-    pf.add_argument("url");pf.add_argument("--trusted",required=True)
-    pf.add_argument("--allow-noncommercial",action="store_true")
-    pf.add_argument("--max-bytes",type=int,default=512*1024*1024)
-    ps=sub.add_parser("peer-serve",help="Serve one explicitly selected signed evidence bundle")
-    ps.add_argument("bundle",type=Path);ps.add_argument("--host",default="127.0.0.1")
-    ps.add_argument("--port",type=int,default=8765);ps.add_argument("--certificate",type=Path);ps.add_argument("--tls-key",type=Path)
-    sub.add_parser("peer-replay",help="Explicit independent offline research replay").add_argument("address")
-    sub.add_parser("invention-capabilities",help="Inspect implemented invention generators and validators")
-    inv=sub.add_parser("invention-propose",help="Archive an inert typed invention JSON")
-    inv.add_argument("file",type=Path)
-    inv_assess=sub.add_parser("invention-assess",help="Record inconclusive status for an unsupported manual invention")
+    wild.add_argument("--count", type=int, default=1200)
+    wild.add_argument("--seed", type=int, default=1729)
+    wild.add_argument("--max-terms", type=int, default=10)
+    wild.add_argument("--max-depth", type=int, default=6)
+    wild.add_argument("--max-nodes", type=int, default=160)
+    wild.add_argument("--channel", choices=("sap", "pdc"), default="sap")
+    wild.add_argument("--min-period", type=float, default=0.2)
+    wild.add_argument("--max-period", type=float, default=15.0)
+    sub.add_parser("replay-wild", help="Replay broad hypothesis generation").add_argument("address")
+    cold = sub.add_parser("cold-screen", help="Screen every hypothesis against strong baselines")
+    cold.add_argument("proposal")
+    cold.add_argument("--min-gain", type=float, default=0.05)
+    cold.add_argument("--max-finalists", type=int, default=3)
+    sub.add_parser("replay-cold-screen", help="Replay cold screening").add_argument("address")
+    confirm = sub.add_parser(
+        "cold-confirm", help="Challenge frozen survivors against later quarters"
+    )
+    confirm.add_argument("screen")
+    confirm.add_argument("holdouts", nargs="+")
+    confirm.add_argument("--minimum-gain", type=float, default=0.05)
+    confirm.add_argument("--minimum-coverage", type=float, default=0.5)
+    sub.add_parser("replay-cold-confirm", help="Replay later confirmation").add_argument("address")
+    keygen = sub.add_parser(
+        "peer-keygen", help="Generate an independent local Ed25519 node identity"
+    )
+    keygen.add_argument("key", type=Path)
+    export = sub.add_parser(
+        "peer-export", help="Sign explicitly selected research evidence for sharing"
+    )
+    export.add_argument("output", type=Path)
+    export.add_argument("roots", nargs="+")
+    export.add_argument("--key", required=True, type=Path)
+    export.add_argument("--acknowledge-rights", action="store_true")
+    export.add_argument("--noncommercial", action="store_true")
+    export.add_argument("--max-bytes", type=int, default=512 * 1024 * 1024)
+    imp = sub.add_parser("peer-import", help="Verify and import a pinned-peer signed bundle")
+    imp.add_argument("bundle", type=Path)
+    imp.add_argument("--trusted", required=True)
+    imp.add_argument("--allow-noncommercial", action="store_true")
+    imp.add_argument("--max-bytes", type=int, default=512 * 1024 * 1024)
+    pf = sub.add_parser("peer-fetch", help="Pull a signed evidence bundle from an explicit peer")
+    pf.add_argument("url")
+    pf.add_argument("--trusted", required=True)
+    pf.add_argument("--allow-noncommercial", action="store_true")
+    pf.add_argument("--max-bytes", type=int, default=512 * 1024 * 1024)
+    ps = sub.add_parser("peer-serve", help="Serve one explicitly selected signed evidence bundle")
+    ps.add_argument("bundle", type=Path)
+    ps.add_argument("--host", default="127.0.0.1")
+    ps.add_argument("--port", type=int, default=8765)
+    ps.add_argument("--certificate", type=Path)
+    ps.add_argument("--tls-key", type=Path)
+    sub.add_parser("peer-replay", help="Explicit independent offline research replay").add_argument(
+        "address"
+    )
+    sub.add_parser(
+        "invention-capabilities", help="Inspect implemented invention generators and validators"
+    )
+    inv = sub.add_parser("invention-propose", help="Archive an inert typed invention JSON")
+    inv.add_argument("file", type=Path)
+    inv_assess = sub.add_parser(
+        "invention-assess", help="Record inconclusive status for an unsupported manual invention"
+    )
     inv_assess.add_argument("proposal")
-    inv_plan=sub.add_parser("invention-generate",help="Freeze an environmental telemetry design campaign")
-    inv_plan.add_argument("--training",nargs=3,required=True,metavar=("SNAPSHOT","START","END"))
-    inv_plan.add_argument("--holdout",nargs=3,action="append",required=True,metavar=("SNAPSHOT","START","END"))
-    inv_plan.add_argument("--seed",type=int,default=0)
-    inv_plan.add_argument("--minimum-coverage-ppm",type=int,default=800000)
-    inv_plan.add_argument("--minimum-savings-ppm",type=int,default=200000)
-    inv_plan.add_argument("--minimum-gain-ppm",type=int,default=50000)
-    for command in ("invention-screen","invention-confirm","invention-replay","invention-adapt"):
+    inv_plan = sub.add_parser(
+        "invention-generate", help="Freeze an environmental telemetry design campaign"
+    )
+    inv_plan.add_argument(
+        "--training", nargs=3, required=True, metavar=("SNAPSHOT", "START", "END")
+    )
+    inv_plan.add_argument(
+        "--holdout", nargs=3, action="append", required=True, metavar=("SNAPSHOT", "START", "END")
+    )
+    inv_plan.add_argument("--seed", type=int, default=0)
+    inv_plan.add_argument("--minimum-coverage-ppm", type=int, default=800000)
+    inv_plan.add_argument("--minimum-savings-ppm", type=int, default=200000)
+    inv_plan.add_argument("--minimum-gain-ppm", type=int, default=50000)
+    for command in ("invention-screen", "invention-confirm", "invention-replay", "invention-adapt"):
         sub.add_parser(command).add_argument("address")
-    water=sub.add_parser("water-generate",help="Freeze nonpotable rainwater system design campaign")
-    water.add_argument("--training",nargs=3,required=True,metavar=("SNAPSHOT","START","END"))
-    water.add_argument("--holdout",nargs=3,action="append",required=True,metavar=("SNAPSHOT","START","END"))
-    water.add_argument("--scenario",type=Path,help="Optional explicit research scenario JSON")
-    water.add_argument("--seed",type=int,default=0)
-    water.add_argument("--minimum-coverage-ppm",type=int,default=800000)
-    water.add_argument("--minimum-gain-ppm",type=int,default=30000)
-    water.add_argument("--minimum-segment-days",type=int,default=7)
-    for command in ("water-screen","water-confirm","water-replay"):
+    water = sub.add_parser(
+        "water-generate", help="Freeze nonpotable rainwater system design campaign"
+    )
+    water.add_argument("--training", nargs=3, required=True, metavar=("SNAPSHOT", "START", "END"))
+    water.add_argument(
+        "--holdout", nargs=3, action="append", required=True, metavar=("SNAPSHOT", "START", "END")
+    )
+    water.add_argument("--scenario", type=Path, help="Optional explicit research scenario JSON")
+    water.add_argument("--seed", type=int, default=0)
+    water.add_argument("--minimum-coverage-ppm", type=int, default=800000)
+    water.add_argument("--minimum-gain-ppm", type=int, default=30000)
+    water.add_argument("--minimum-segment-days", type=int, default=7)
+    for command in ("water-screen", "water-confirm", "water-replay"):
         sub.add_parser(command).add_argument("address")
-    plant=sub.add_parser("plant-generate",help="Freeze research plant-water controller campaign")
-    plant.add_argument("--training",nargs=3,required=True)
-    plant.add_argument("--holdout",nargs=3,action="append",required=True)
-    plant.add_argument("--seed",type=int,default=0)
-    for command in ("plant-screen","plant-confirm","plant-replay"):
+    plant = sub.add_parser("plant-generate", help="Freeze research plant-water controller campaign")
+    plant.add_argument("--training", nargs=3, required=True)
+    plant.add_argument("--holdout", nargs=3, action="append", required=True)
+    plant.add_argument("--seed", type=int, default=0)
+    for command in ("plant-screen", "plant-confirm", "plant-replay"):
         sub.add_parser(command).add_argument("address")
-    sub.add_parser("ocean-summarize",help="Archive independently verified ocean surface temperature summary").add_argument("address")
-    sub.add_parser("mineral-atlas",help="List mineral research reach and sourced established medicine context")
-    sub.add_parser("world-capabilities",help="List registered counterfactual world laboratories")
-    portfolio=sub.add_parser("research-plan",help="Freeze a cross-domain DREAM research portfolio")
-    portfolio.add_argument("--models",nargs="+",help="Registered model IDs; defaults to all")
-    portfolio.add_argument("--seeds",type=int,nargs="+",default=[0])
-    advance=sub.add_parser("research-run",help="Advance a plan or resume a durable research checkpoint")
-    advance.add_argument("address");advance.add_argument("--limit",type=int,default=1)
-    sub.add_parser("research-status",help="Inspect per-domain progress and verdicts").add_argument("address")
-    sub.add_parser("research-replay",help="Replay all assessed portfolio campaigns").add_argument("address")
-    online_plan=sub.add_parser("online-plan",help="Freeze approved-domain public scientific research searches")
-    online_plan.add_argument("--domains",nargs="+",help="Registered research domain names; defaults to all")
-    online_plan.add_argument("--providers",nargs="+",choices=("crossref","datacite"))
-    online_plan.add_argument("--rows",type=int,default=5)
-    online_plan.add_argument("--ocean-station",nargs=3,metavar=("STATION","START","END"))
-    online_run=sub.add_parser("online-run",help="Execute bounded public research queries with durable resume")
-    online_run.add_argument("address");online_run.add_argument("--limit",type=int,default=2)
-    online_run.add_argument("--attempts",type=int,default=2)
-    online_run.add_argument("--timeout",type=int,default=20)
-    online_run.add_argument("--byte-limit",type=int,default=2*1024*1024)
-    sub.add_parser("online-status",help="Inspect archived results and pending public research jobs").add_argument("address")
-    sub.add_parser("online-replay",help="Replay archived online evidence offline").add_argument("address")
-    cycle=sub.add_parser("cycle-plan",help="Freeze independent online and local research lanes")
-    cycle.add_argument("--models",nargs="+")
-    cycle.add_argument("--seeds",type=int,nargs="+",default=[0])
-    cycle.add_argument("--providers",nargs="+",choices=("crossref","datacite"))
-    cycle.add_argument("--rows",type=int,default=5)
-    cycle.add_argument("--ocean-station",nargs=3,metavar=("STATION","START","END"))
-    run_cycle=sub.add_parser("cycle-run",help="Resume both research lanes with durable checkpoints")
+    sub.add_parser(
+        "ocean-summarize", help="Archive independently verified ocean surface temperature summary"
+    ).add_argument("address")
+    sub.add_parser(
+        "mineral-atlas", help="List mineral research reach and sourced established medicine context"
+    )
+    sub.add_parser("world-capabilities", help="List registered counterfactual world laboratories")
+    portfolio = sub.add_parser(
+        "research-plan", help="Freeze a cross-domain DREAM research portfolio"
+    )
+    portfolio.add_argument("--models", nargs="+", help="Registered model IDs; defaults to all")
+    portfolio.add_argument("--seeds", type=int, nargs="+", default=[0])
+    advance = sub.add_parser(
+        "research-run", help="Advance a plan or resume a durable research checkpoint"
+    )
+    advance.add_argument("address")
+    advance.add_argument("--limit", type=int, default=1)
+    sub.add_parser("research-status", help="Inspect per-domain progress and verdicts").add_argument(
+        "address"
+    )
+    sub.add_parser("research-replay", help="Replay all assessed portfolio campaigns").add_argument(
+        "address"
+    )
+    online_plan = sub.add_parser(
+        "online-plan", help="Freeze approved-domain public scientific research searches"
+    )
+    online_plan.add_argument(
+        "--domains", nargs="+", help="Registered research domain names; defaults to all"
+    )
+    online_plan.add_argument("--providers", nargs="+", choices=("crossref", "datacite"))
+    online_plan.add_argument("--rows", type=int, default=5)
+    online_plan.add_argument("--ocean-station", nargs=3, metavar=("STATION", "START", "END"))
+    online_run = sub.add_parser(
+        "online-run", help="Execute bounded public research queries with durable resume"
+    )
+    online_run.add_argument("address")
+    online_run.add_argument("--limit", type=int, default=2)
+    online_run.add_argument("--attempts", type=int, default=2)
+    online_run.add_argument("--timeout", type=int, default=20)
+    online_run.add_argument("--byte-limit", type=int, default=2 * 1024 * 1024)
+    sub.add_parser(
+        "online-status", help="Inspect archived results and pending public research jobs"
+    ).add_argument("address")
+    sub.add_parser("online-replay", help="Replay archived online evidence offline").add_argument(
+        "address"
+    )
+    cycle = sub.add_parser("cycle-plan", help="Freeze independent online and local research lanes")
+    cycle.add_argument("--models", nargs="+")
+    cycle.add_argument("--seeds", type=int, nargs="+", default=[0])
+    cycle.add_argument("--providers", nargs="+", choices=("crossref", "datacite"))
+    cycle.add_argument("--rows", type=int, default=5)
+    cycle.add_argument("--ocean-station", nargs=3, metavar=("STATION", "START", "END"))
+    run_cycle = sub.add_parser(
+        "cycle-run", help="Resume both research lanes with durable checkpoints"
+    )
     run_cycle.add_argument("address")
-    run_cycle.add_argument("--local-limit",type=int,default=2)
-    run_cycle.add_argument("--online-limit",type=int,default=4)
-    run_cycle.add_argument("--attempts",type=int,default=2)
-    run_cycle.add_argument("--timeout",type=int,default=20)
-    run_cycle.add_argument("--byte-limit",type=int,default=2*1024*1024)
-    sub.add_parser("cycle-status",help="Retrieve checkpoint and DOI candidate catalogue").add_argument("address")
-    sub.add_parser("cycle-replay",help="Replay both lanes without internet").add_argument("address")
-    sub.add_parser("bio-discover",help="Compare competing morphology hypotheses on a frozen split").add_argument("address")
+    run_cycle.add_argument("--local-limit", type=int, default=2)
+    run_cycle.add_argument("--online-limit", type=int, default=4)
+    run_cycle.add_argument("--attempts", type=int, default=2)
+    run_cycle.add_argument("--timeout", type=int, default=20)
+    run_cycle.add_argument("--byte-limit", type=int, default=2 * 1024 * 1024)
+    sub.add_parser(
+        "cycle-status", help="Retrieve checkpoint and DOI candidate catalogue"
+    ).add_argument("address")
+    sub.add_parser("cycle-replay", help="Replay both lanes without internet").add_argument(
+        "address"
+    )
+    sub.add_parser(
+        "bio-discover", help="Compare competing morphology hypotheses on a frozen split"
+    ).add_argument("address")
     sub.add_parser("bio-discovery-replay").add_argument("address")
-    koi=sub.add_parser("planet-catalog",help="Retrieve target-specific NASA KOI catalog snapshot")
-    koi.add_argument("target",type=int)
-    koi.add_argument("--timeout",type=int,default=20)
-    screen=sub.add_parser("planet-screen",help="Compare replayed transit signal with known KOI periods")
+    koi = sub.add_parser(
+        "planet-catalog", help="Retrieve target-specific NASA KOI catalog snapshot"
+    )
+    koi.add_argument("target", type=int)
+    koi.add_argument("--timeout", type=int, default=20)
+    screen = sub.add_parser(
+        "planet-screen", help="Compare replayed transit signal with known KOI periods"
+    )
     screen.add_argument("challenge")
     screen.add_argument("catalog")
     sub.add_parser("planet-replay").add_argument("address")
-    for command in ("bio-fetch","bio-run"):
-        bio_cmd=sub.add_parser(command,help="Acquire approved public biological morphology data")
-        bio_cmd.add_argument("dataset",choices=("iris","penguins"))
-        bio_cmd.add_argument("--timeout",type=int,default=20)
-    bio_ingest=sub.add_parser("bio-ingest",help="Ingest an authorized local morphology CSV")
-    bio_ingest.add_argument("dataset",choices=("iris","penguins"))
-    bio_ingest.add_argument("file",type=Path)
-    bio_decode=sub.add_parser("bio-decode",help="Decode archived morphology acquisition")
-    bio_decode.add_argument("dataset",choices=("iris","penguins"))
+    for command in ("bio-fetch", "bio-run"):
+        bio_cmd = sub.add_parser(command, help="Acquire approved public biological morphology data")
+        bio_cmd.add_argument("dataset", choices=("iris", "penguins"))
+        bio_cmd.add_argument("--timeout", type=int, default=20)
+    bio_ingest = sub.add_parser("bio-ingest", help="Ingest an authorized local morphology CSV")
+    bio_ingest.add_argument("dataset", choices=("iris", "penguins"))
+    bio_ingest.add_argument("file", type=Path)
+    bio_decode = sub.add_parser("bio-decode", help="Decode archived morphology acquisition")
+    bio_decode.add_argument("dataset", choices=("iris", "penguins"))
     bio_decode.add_argument("address")
-    sub.add_parser("bio-status",help="Inspect provenance, missingness and held-out metrics").add_argument("address")
-    for command in ("bio-plan","bio-fit","bio-challenge","bio-replay"):
+    sub.add_parser(
+        "bio-status", help="Inspect provenance, missingness and held-out metrics"
+    ).add_argument("address")
+    for command in ("bio-plan", "bio-fit", "bio-challenge", "bio-replay"):
         sub.add_parser(command).add_argument("address")
-    biodiversity=sub.add_parser("biodiversity-count",help="Retrieve aggregate GBIF indexed occurrence count")
-    biodiversity.add_argument("year",type=int)
-    biodiversity.add_argument("--timeout",type=int,default=20)
-    sub.add_parser("biodiversity-decode",help="Decode archived aggregate GBIF response").add_argument("address")
-    sub.add_parser("biodiversity-replay",help="Replay archived aggregate count offline").add_argument("address")
-    world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
-    world_create.add_argument("file",type=Path)
-    world_gen=sub.add_parser("world-generate",help="Generate a frozen, typed world campaign")
-    world_gen.add_argument("model");world_gen.add_argument("--seed",type=int,default=0)
-    for command in ("world-challenge","world-replay"):
+    biodiversity = sub.add_parser(
+        "biodiversity-count", help="Retrieve aggregate GBIF indexed occurrence count"
+    )
+    biodiversity.add_argument("year", type=int)
+    biodiversity.add_argument("--timeout", type=int, default=20)
+    sub.add_parser(
+        "biodiversity-decode", help="Decode archived aggregate GBIF response"
+    ).add_argument("address")
+    sub.add_parser(
+        "biodiversity-replay", help="Replay archived aggregate count offline"
+    ).add_argument("address")
+    world_create = sub.add_parser("world-create", help="Archive an inert world definition JSON")
+    world_create.add_argument("file", type=Path)
+    world_gen = sub.add_parser("world-generate", help="Generate a frozen, typed world campaign")
+    world_gen.add_argument("model")
+    world_gen.add_argument("--seed", type=int, default=0)
+    for command in ("world-challenge", "world-replay"):
         sub.add_parser(command).add_argument("address")
-    ep=sub.add_parser("world-evolve-plan",help="Freeze failure-driven revisions and model-relative predictions")
-    ep.add_argument("report");ep.add_argument("--seed",type=int,default=0)
-    er=sub.add_parser("world-evolve-run",help="Run sequential bounded world evolution")
-    er.add_argument("report");er.add_argument("--seed",type=int,default=0)
-    er.add_argument("--generations",type=int,default=1)
-    for command in ("world-evolve-assess","world-evolution-replay","world-repair-audit"):
+    ep = sub.add_parser(
+        "world-evolve-plan", help="Freeze failure-driven revisions and model-relative predictions"
+    )
+    ep.add_argument("report")
+    ep.add_argument("--seed", type=int, default=0)
+    er = sub.add_parser("world-evolve-run", help="Run sequential bounded world evolution")
+    er.add_argument("report")
+    er.add_argument("--seed", type=int, default=0)
+    er.add_argument("--generations", type=int, default=1)
+    for command in ("world-evolve-assess", "world-evolution-replay", "world-repair-audit"):
         sub.add_parser(command).add_argument("address")
-    tp=sub.add_parser("transfer-policy",help="Pin a locally reviewed public-key role policy")
-    tp.add_argument("file",type=Path);tp.add_argument("--acknowledge-local-trust",action="store_true",required=True)
-    td=sub.add_parser("transfer-dossier",help="Create and locally register an unproven virtual candidate")
-    td.add_argument("report");td.add_argument("--policy");td.add_argument("--prior")
-    te=sub.add_parser("transfer-event",help="Sign and append an authorized human event")
-    te.add_argument("dossier");te.add_argument("kind",choices=("REVIEW","MEASURE","ATTEST","REVOKE"))
-    te.add_argument("payload",type=Path);te.add_argument("--key",type=Path,required=True)
-    ti=sub.add_parser("transfer-import-event",help="Import signed event JSON from an authorized participant")
-    ti.add_argument("file",type=Path)
-    for command in ("transfer-register","transfer-status","transfer-untrust","transfer-feedback","transfer-replay"):
+    tp = sub.add_parser("transfer-policy", help="Pin a locally reviewed public-key role policy")
+    tp.add_argument("file", type=Path)
+    tp.add_argument("--acknowledge-local-trust", action="store_true", required=True)
+    td = sub.add_parser(
+        "transfer-dossier", help="Create and locally register an unproven virtual candidate"
+    )
+    td.add_argument("report")
+    td.add_argument("--policy")
+    td.add_argument("--prior")
+    te = sub.add_parser("transfer-event", help="Sign and append an authorized human event")
+    te.add_argument("dossier")
+    te.add_argument("kind", choices=("REVIEW", "MEASURE", "ATTEST", "REVOKE"))
+    te.add_argument("payload", type=Path)
+    te.add_argument("--key", type=Path, required=True)
+    ti = sub.add_parser(
+        "transfer-import-event", help="Import signed event JSON from an authorized participant"
+    )
+    ti.add_argument("file", type=Path)
+    for command in (
+        "transfer-register",
+        "transfer-status",
+        "transfer-untrust",
+        "transfer-feedback",
+        "transfer-replay",
+    ):
         sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
     try:
@@ -389,118 +592,220 @@ def main(argv=None, *, private=False) -> int:
         vault = Vault(args.vault)
         match args.command:
             case "ingest-ghcn":
-                address = ingest(vault, args.station, *(read_limited(getattr(args, key))
-                                                         for key in ("stations", "daily", "version")))
+                address = ingest(
+                    vault,
+                    args.station,
+                    *(read_limited(getattr(args, key)) for key in ("stations", "daily", "version")),
+                )
                 print(address)
             case "fetch-ghcn-native":
-                for station, address in fetch_native(vault, args.stations, args.harvester,
-                                                     args.quota_bytes, args.concurrency):
+                for station, address in fetch_native(
+                    vault, args.stations, args.harvester, args.quota_bytes, args.concurrency
+                ):
                     print(station, address)
             case "ingest-ghcn-harvest":
-                refs = {name: getattr(args, name) for name in
-                        ("stations", "daily", "version", "version_after")}
+                refs = {
+                    name: getattr(args, name)
+                    for name in ("stations", "daily", "version", "version_after")
+                }
                 print(ingest_native(vault, args.station, refs))
             case "fetch-ghcn":
                 print(fetch(vault, args.station))
             case "queue-add":
                 from .queue import AcquisitionQueue, Request
-                spec = Request(args.url, args.provider, args.version, args.format,
-                               args.rights, args.level, args.max_bytes, args.expected_sha256)
+
+                spec = Request(
+                    args.url,
+                    args.provider,
+                    args.version,
+                    args.format,
+                    args.rights,
+                    args.level,
+                    args.max_bytes,
+                    args.expected_sha256,
+                )
                 print(AcquisitionQueue(vault).enqueue(spec, args.repeat))
             case "queue-run":
                 from .queue import AcquisitionQueue
-                results = AcquisitionQueue(vault).run(args.harvester, args.quota_bytes,
-                                                      args.limit, args.ca_file, args.concurrency, args.per_host)
+
+                results = AcquisitionQueue(vault).run(
+                    args.harvester,
+                    args.quota_bytes,
+                    args.limit,
+                    args.ca_file,
+                    args.concurrency,
+                    args.per_host,
+                )
                 print(json.dumps(results, indent=2))
                 return 1 if any(r["state"] == "failed" for r in results) else 0
             case "queue-status":
                 from .queue import AcquisitionQueue
+
                 print(json.dumps(AcquisitionQueue(vault).status(), indent=2))
             case "queue-retry":
                 from .queue import AcquisitionQueue
+
                 AcquisitionQueue(vault).retry(args.job_id)
             case "discover":
                 from .catalog import CatalogQuery, discover
-                q=CatalogQuery(args.provider,args.collection,args.start,args.end,
-                               tuple(args.bbox.split(",")) if args.bbox else None,
-                               args.limit,args.page_size,args.max_pages,args.version)
-                print(discover(vault,q))
+
+                q = CatalogQuery(
+                    args.provider,
+                    args.collection,
+                    args.start,
+                    args.end,
+                    tuple(args.bbox.split(",")) if args.bbox else None,
+                    args.limit,
+                    args.page_size,
+                    args.max_pages,
+                    args.version,
+                )
+                print(discover(vault, q))
             case "discover-goes":
-                from .goes import GoesQuery,discover_goes
-                print(discover_goes(vault,GoesQuery(args.satellite,args.hour,args.sector,args.band,
-                                                   args.mode,args.limit,args.page_size,args.max_pages)))
+                from .goes import GoesQuery, discover_goes
+
+                print(
+                    discover_goes(
+                        vault,
+                        GoesQuery(
+                            args.satellite,
+                            args.hour,
+                            args.sector,
+                            args.band,
+                            args.mode,
+                            args.limit,
+                            args.page_size,
+                            args.max_pages,
+                        ),
+                    )
+                )
             case "discover-glm":
-                from .goes import GoesGlmQuery,discover_goes
-                print(discover_goes(vault,GoesGlmQuery(args.satellite,args.hour,args.limit,args.page_size,args.max_pages)))
+                from .goes import GoesGlmQuery, discover_goes
+
+                print(
+                    discover_goes(
+                        vault,
+                        GoesGlmQuery(
+                            args.satellite, args.hour, args.limit, args.page_size, args.max_pages
+                        ),
+                    )
+                )
             case "decode-glm":
                 from .lightning import decode_glm
-                print(decode_glm(vault,args.address))
+
+                print(decode_glm(vault, args.address))
             case "join-scene":
                 from .lightning import join_scene
-                print(join_scene(vault,args.rasters,args.lightning))
+
+                print(join_scene(vault, args.rasters, args.lightning))
             case "replay-lightning":
                 from .lightning import replay_lightning
-                print("Reproduced:",replay_lightning(vault,args.address))
+
+                print("Reproduced:", replay_lightning(vault, args.address))
             case "decode-goes":
                 from .goes import decode_goes
-                print(decode_goes(vault,args.address))
+
+                print(decode_goes(vault, args.address))
             case "replay-raster":
                 from .goes import replay_raster
-                print("Reproduced:",replay_raster(vault,args.address))
+
+                print("Reproduced:", replay_raster(vault, args.address))
             case "analyze-raster":
                 from .raster_patterns import analyze_raster
-                print(analyze_raster(vault,args.target,args.history,args.min_history,args.threshold))
+
+                print(
+                    analyze_raster(
+                        vault, args.target, args.history, args.min_history, args.threshold
+                    )
+                )
             case "replay-raster-analysis":
                 from .raster_patterns import replay_raster_analysis
-                print("Reproduced:",replay_raster_analysis(vault,args.address))
+
+                print("Reproduced:", replay_raster_analysis(vault, args.address))
             case "catalog-entries":
                 from .catalog import entries
-                print(json.dumps(entries(vault,args.address),indent=2,ensure_ascii=False))
+
+                print(json.dumps(entries(vault, args.address), indent=2, ensure_ascii=False))
             case "replay-catalog":
                 from .catalog import replay_catalog
-                print("Reproduced:",replay_catalog(vault,args.address))
+
+                print("Reproduced:", replay_catalog(vault, args.address))
             case "catalog-queue":
                 from .catalog import entries
                 from .queue import AcquisitionQueue, Request
-                records=entries(vault,args.address)
-                if not 0<=args.index<len(records):
+
+                records = entries(vault, args.address)
+                if not 0 <= args.index < len(records):
                     raise ValueError("Catalog entry index out of bounds")
-                record=records[args.index]
-                candidates=record["download_candidates"]
-                if not 0<=args.candidate<len(candidates):
+                record = records[args.index]
+                candidates = record["download_candidates"]
+                if not 0 <= args.candidate < len(candidates):
                     raise ValueError("Download candidate index out of bounds")
-                spec=Request(candidates[args.candidate],record["provider"],
-                             record.get("revision") or "unknown",args.format,args.rights,args.level,
-                             args.max_bytes,args.expected_sha256)
+                spec = Request(
+                    candidates[args.candidate],
+                    record["provider"],
+                    record.get("revision") or "unknown",
+                    args.format,
+                    args.rights,
+                    args.level,
+                    args.max_bytes,
+                    args.expected_sha256,
+                )
                 print(AcquisitionQueue(vault).enqueue(spec))
             case "analyze":
                 from .anomaly import analyze
-                print(analyze(vault,args.snapshot,args.window,args.min_history,args.threshold))
+
+                print(analyze(vault, args.snapshot, args.window, args.min_history, args.threshold))
             case "analyze-temporal":
                 from .temporal import temporal
-                print(temporal(vault,args.snapshot,args.element,args.years,args.radius,args.min_years,
-                               args.threshold,tuple(args.scales),args.reference_days))
+
+                print(
+                    temporal(
+                        vault,
+                        args.snapshot,
+                        args.element,
+                        args.years,
+                        args.radius,
+                        args.min_years,
+                        args.threshold,
+                        tuple(args.scales),
+                        args.reference_days,
+                    )
+                )
             case "associate-temporal":
                 from .temporal import associate
-                print(associate(vault,args.left,args.right,args.start,args.split,args.end,args.minimum))
+
+                print(
+                    associate(
+                        vault, args.left, args.right, args.start, args.split, args.end, args.minimum
+                    )
+                )
             case "replay-temporal":
                 from .temporal import replay_temporal
-                print("Reproduced:",replay_temporal(vault,args.address))
+
+                print("Reproduced:", replay_temporal(vault, args.address))
             case "analysis-results":
-                record=vault.verify(args.address)
-                if record["schema"]!="terramind.analysis.v1":
+                record = vault.verify(args.address)
+                if record["schema"] != "terramind.analysis.v1":
                     raise ValueError("Not an analysis manifest")
                 sys.stdout.buffer.write(vault.get(record["candidates"]["sha256"]))
             case "replay-analysis":
                 from .anomaly import replay_analysis
-                print("Reproduced:",replay_analysis(vault,args.address))
+
+                print("Reproduced:", replay_analysis(vault, args.address))
             case "ocean-queue":
                 from .queue import AcquisitionQueue
                 from .ocean_observations import request
-                print(AcquisitionQueue(vault).enqueue(request(args.station,args.start,args.end),args.repeat))
+
+                print(
+                    AcquisitionQueue(vault).enqueue(
+                        request(args.station, args.start, args.end), args.repeat
+                    )
+                )
             case "ocean-decode":
                 from .ocean_observations import decode
-                print(decode(vault,args.address))
+
+                print(decode(vault, args.address))
             case "ocean-replay":
                 schema = vault.manifest(args.address)["schema"]
                 if schema == "terramind.ocean-water-level.v1":
@@ -509,372 +814,708 @@ def main(argv=None, *, private=False) -> int:
                     from .ocean import replay
                 else:
                     raise ValueError("Expected ocean observation evidence")
-                print("Reproduced:",replay(vault,args.address))
+                print("Reproduced:", replay(vault, args.address))
             case "decode-solar":
                 from .solar import decode_solar
-                print(decode_solar(vault,args.address))
+
+                print(decode_solar(vault, args.address))
             case "replay-solar":
                 from .solar import replay_solar
-                print("Reproduced:",replay_solar(vault,args.address))
+
+                print("Reproduced:", replay_solar(vault, args.address))
             case "register-challenge":
                 from .challenger import register_plan
+
                 with args.plan.open("rb") as file:
-                    raw=file.read(16385)
-                if len(raw)>16384:
+                    raw = file.read(16385)
+                if len(raw) > 16384:
                     raise ValueError("Challenge plan exceeds size bound")
-                print(register_plan(vault,json.loads(raw)))
+                print(register_plan(vault, json.loads(raw)))
             case "challenge":
                 from .challenger import challenge
-                print(challenge(vault,args.plan,args.left,args.right))
+
+                print(challenge(vault, args.plan, args.left, args.right))
             case "replay-challenge":
                 from .challenger import replay_challenge
-                print("Reproduced:",replay_challenge(vault,args.address))
+
+                print("Reproduced:", replay_challenge(vault, args.address))
             case "decode-kepler":
                 from .astronomy import decode_kepler
-                print(decode_kepler(vault,args.address,args.mirror))
+
+                print(decode_kepler(vault, args.address, args.mirror))
             case "replay-kepler":
                 from .astronomy import replay_kepler
-                print("Reproduced:",replay_kepler(vault,args.address))
+
+                print("Reproduced:", replay_kepler(vault, args.address))
             case "discover-dimming":
                 from .astronomy import discover_dimming
-                print(discover_dimming(vault,args.training,args.min_period,args.max_period,args.grid_points,tuple(args.durations)))
+
+                print(
+                    discover_dimming(
+                        vault,
+                        args.training,
+                        args.min_period,
+                        args.max_period,
+                        args.grid_points,
+                        tuple(args.durations),
+                    )
+                )
             case "replay-dimming":
                 from .astronomy import replay_dimming
-                print("Reproduced:",replay_dimming(vault,args.address))
+
+                print("Reproduced:", replay_dimming(vault, args.address))
             case "challenge-dimming":
                 from .astronomy import challenge_dimming
-                print(challenge_dimming(vault,args.hypothesis,args.holdouts,args.minimum_events,args.positive_fraction,args.minimum_margin,args.minimum_coverage))
+
+                print(
+                    challenge_dimming(
+                        vault,
+                        args.hypothesis,
+                        args.holdouts,
+                        args.minimum_events,
+                        args.positive_fraction,
+                        args.minimum_margin,
+                        args.minimum_coverage,
+                    )
+                )
             case "replay-dimming-challenge":
                 from .astronomy import replay_dimming_challenge
-                print("Reproduced:",replay_dimming_challenge(vault,args.address))
+
+                print("Reproduced:", replay_dimming_challenge(vault, args.address))
             case "dream-propose":
                 from .dream import propose
-                print(propose(vault,args.training,args.min_period,args.max_period,args.grid_points,args.fit_fraction,args.channel))
+
+                print(
+                    propose(
+                        vault,
+                        args.training,
+                        args.min_period,
+                        args.max_period,
+                        args.grid_points,
+                        args.fit_fraction,
+                        args.channel,
+                    )
+                )
             case "replay-dream":
                 from .dream import replay_proposal
-                print("Reproduced:",replay_proposal(vault,args.address))
+
+                print("Reproduced:", replay_proposal(vault, args.address))
             case "dream-challenge":
                 from .dream import challenge
-                print(challenge(vault,args.proposal,args.holdouts,args.calibration_fraction,args.minimum_improvement,args.minimum_coverage))
+
+                print(
+                    challenge(
+                        vault,
+                        args.proposal,
+                        args.holdouts,
+                        args.calibration_fraction,
+                        args.minimum_improvement,
+                        args.minimum_coverage,
+                    )
+                )
             case "replay-dream-challenge":
                 from .dream import replay_challenge
-                print("Reproduced:",replay_challenge(vault,args.address))
+
+                print("Reproduced:", replay_challenge(vault, args.address))
             case "oracle-fit":
                 from .oracle import fit_oracle
-                print(fit_oracle(vault,args.source,args.fit_start,args.fit_end,args.selection_end,args.calibration_end,
-                                 args.element,args.horizons,args.alpha,args.regularization,args.minimum))
+
+                print(
+                    fit_oracle(
+                        vault,
+                        args.source,
+                        args.fit_start,
+                        args.fit_end,
+                        args.selection_end,
+                        args.calibration_end,
+                        args.element,
+                        args.horizons,
+                        args.alpha,
+                        args.regularization,
+                        args.minimum,
+                    )
+                )
             case "oracle-evaluate":
-                from .oracle import evaluate,evaluate_adaptive
-                print(evaluate_adaptive(vault,args.model,args.source,args.end,args.rolling_days,args.minimum_resolved) if args.rolling_days is not None else evaluate(vault,args.model,args.source,args.end))
+                from .oracle import evaluate, evaluate_adaptive
+
+                print(
+                    evaluate_adaptive(
+                        vault,
+                        args.model,
+                        args.source,
+                        args.end,
+                        args.rolling_days,
+                        args.minimum_resolved,
+                    )
+                    if args.rolling_days is not None
+                    else evaluate(vault, args.model, args.source, args.end)
+                )
             case "oracle-issue":
                 from .oracle import issue
-                print(issue(vault,args.model,args.source,args.rolling_days,args.minimum_resolved if args.rolling_days is not None else None))
+
+                print(
+                    issue(
+                        vault,
+                        args.model,
+                        args.source,
+                        args.rolling_days,
+                        args.minimum_resolved if args.rolling_days is not None else None,
+                    )
+                )
             case "oracle-resolve":
                 from .oracle import resolve
-                print(resolve(vault,args.issuance,args.source))
+
+                print(resolve(vault, args.issuance, args.source))
             case "replay-oracle":
                 from .oracle import replay_oracle
-                print("Reproduced:",replay_oracle(vault,args.address))
+
+                print("Reproduced:", replay_oracle(vault, args.address))
             case "discover-formula":
                 from .symbolic import generate
-                print(generate(vault,args.left,args.right,args.fit_start,args.fit_end,args.selection_end,args.left_element,
-                               args.right_element,args.max_nodes,args.beam,args.penalty,args.minimum))
+
+                print(
+                    generate(
+                        vault,
+                        args.left,
+                        args.right,
+                        args.fit_start,
+                        args.fit_end,
+                        args.selection_end,
+                        args.left_element,
+                        args.right_element,
+                        args.max_nodes,
+                        args.beam,
+                        args.penalty,
+                        args.minimum,
+                    )
+                )
             case "replay-formula":
                 from .symbolic import replay_symbolic
-                print("Reproduced:",replay_symbolic(vault,args.address))
+
+                print("Reproduced:", replay_symbolic(vault, args.address))
             case "challenge-formula":
                 from .symbolic import challenge
-                print(challenge(vault,args.proposal,args.end,args.minimum_improvement,args.minimum_coverage))
+
+                print(
+                    challenge(
+                        vault,
+                        args.proposal,
+                        args.end,
+                        args.minimum_improvement,
+                        args.minimum_coverage,
+                    )
+                )
             case "replay-formula-challenge":
                 from .symbolic import replay_challenge
-                print("Reproduced:",replay_challenge(vault,args.address))
+
+                print("Reproduced:", replay_challenge(vault, args.address))
             case "evolution-retrain":
                 from .evolution import retrain
-                print(retrain(vault,args.incumbent,args.source,args.fit_start,args.fit_end,args.selection_end,args.calibration_end))
+
+                print(
+                    retrain(
+                        vault,
+                        args.incumbent,
+                        args.source,
+                        args.fit_start,
+                        args.fit_end,
+                        args.selection_end,
+                        args.calibration_end,
+                    )
+                )
             case "evolution-assess":
                 from .evolution import assess
-                print(assess(vault,args.incumbent,args.candidate,args.source,args.start,args.end,args.minimum,
-                             args.minimum_coverage,args.minimum_gain,args.maximum_score_regression,args.minimum_interval_coverage))
+
+                print(
+                    assess(
+                        vault,
+                        args.incumbent,
+                        args.candidate,
+                        args.source,
+                        args.start,
+                        args.end,
+                        args.minimum,
+                        args.minimum_coverage,
+                        args.minimum_gain,
+                        args.maximum_score_regression,
+                        args.minimum_interval_coverage,
+                    )
+                )
             case "replay-evolution":
                 from .evolution import replay_assessment
-                print("Reproduced:",replay_assessment(vault,args.address))
+
+                print("Reproduced:", replay_assessment(vault, args.address))
             case "evolution-init":
                 from .evolution import ResearchRegistry
-                print(json.dumps(ResearchRegistry(vault).initialize(args.model),indent=2))
+
+                print(json.dumps(ResearchRegistry(vault).initialize(args.model), indent=2))
             case "evolution-apply":
                 from .evolution import ResearchRegistry
-                print(json.dumps(ResearchRegistry(vault).apply(args.expected_head,args.assessment),indent=2))
+
+                print(
+                    json.dumps(
+                        ResearchRegistry(vault).apply(args.expected_head, args.assessment), indent=2
+                    )
+                )
             case "evolution-rollback":
                 from .evolution import ResearchRegistry
-                print(json.dumps(ResearchRegistry(vault).rollback(args.expected_head,args.reason),indent=2))
+
+                print(
+                    json.dumps(
+                        ResearchRegistry(vault).rollback(args.expected_head, args.reason), indent=2
+                    )
+                )
             case "evolution-status":
                 from .evolution import ResearchRegistry
-                print(json.dumps(ResearchRegistry(vault).status(),indent=2))
+
+                print(json.dumps(ResearchRegistry(vault).status(), indent=2))
             case "wild-dream":
                 from .wild_dream import propose
-                print(propose(vault,args.training,args.count,args.seed,args.max_terms,args.max_depth,args.max_nodes,
-                              min_period=args.min_period,max_period=args.max_period,channel=args.channel))
+
+                print(
+                    propose(
+                        vault,
+                        args.training,
+                        args.count,
+                        args.seed,
+                        args.max_terms,
+                        args.max_depth,
+                        args.max_nodes,
+                        min_period=args.min_period,
+                        max_period=args.max_period,
+                        channel=args.channel,
+                    )
+                )
             case "replay-wild":
                 from .wild_dream import replay_wild
-                print("Reproduced:",replay_wild(vault,args.address))
+
+                print("Reproduced:", replay_wild(vault, args.address))
             case "cold-screen":
                 from .wild_dream import screen
-                print(screen(vault,args.proposal,args.min_gain,args.max_finalists))
+
+                print(screen(vault, args.proposal, args.min_gain, args.max_finalists))
             case "replay-cold-screen":
                 from .wild_dream import replay_screen
-                print("Reproduced:",replay_screen(vault,args.address))
+
+                print("Reproduced:", replay_screen(vault, args.address))
             case "cold-confirm":
                 from .wild_dream import confirm
-                print(confirm(vault,args.screen,args.holdouts,args.minimum_gain,args.minimum_coverage))
+
+                print(
+                    confirm(
+                        vault, args.screen, args.holdouts, args.minimum_gain, args.minimum_coverage
+                    )
+                )
             case "replay-cold-confirm":
                 from .wild_dream import replay_confirm
-                print("Reproduced:",replay_confirm(vault,args.address))
+
+                print("Reproduced:", replay_confirm(vault, args.address))
             case "peer-keygen":
                 from .peer import keygen
-                print(json.dumps(keygen(args.key),indent=2))
+
+                print(json.dumps(keygen(args.key), indent=2))
             case "peer-export":
                 from .peer import export_bundle
-                print(json.dumps(export_bundle(vault,args.roots,args.key,args.output,args.max_bytes,args.acknowledge_rights,args.noncommercial),indent=2))
+
+                print(
+                    json.dumps(
+                        export_bundle(
+                            vault,
+                            args.roots,
+                            args.key,
+                            args.output,
+                            args.max_bytes,
+                            args.acknowledge_rights,
+                            args.noncommercial,
+                        ),
+                        indent=2,
+                    )
+                )
             case "peer-import":
                 from .peer import import_bundle
-                print(json.dumps(import_bundle(vault,args.bundle,args.trusted,args.max_bytes,args.allow_noncommercial),indent=2))
+
+                print(
+                    json.dumps(
+                        import_bundle(
+                            vault,
+                            args.bundle,
+                            args.trusted,
+                            args.max_bytes,
+                            args.allow_noncommercial,
+                        ),
+                        indent=2,
+                    )
+                )
             case "peer-fetch":
                 from .peer import fetch_bundle
-                print(json.dumps(fetch_bundle(vault,args.url,args.trusted,args.max_bytes,args.allow_noncommercial),indent=2))
+
+                print(
+                    json.dumps(
+                        fetch_bundle(
+                            vault, args.url, args.trusted, args.max_bytes, args.allow_noncommercial
+                        ),
+                        indent=2,
+                    )
+                )
             case "peer-serve":
                 from .peer import serve
-                serve(args.bundle,args.host,args.port,args.certificate,args.tls_key)
+
+                serve(args.bundle, args.host, args.port, args.certificate, args.tls_key)
             case "peer-replay":
                 from .peer import replay_peer
-                print("Reproduced:",replay_peer(vault,args.address))
+
+                print("Reproduced:", replay_peer(vault, args.address))
             case "invention-capabilities":
                 from .invention import capabilities
-                print(json.dumps(capabilities(),indent=2))
+
+                print(json.dumps(capabilities(), indent=2))
             case "invention-propose":
                 from .invention import manual
-                if args.file.stat().st_size > 128*1024:
+
+                if args.file.stat().st_size > 128 * 1024:
                     raise ValueError("Proposal JSON exceeds bound")
-                print(manual(vault,json.loads(args.file.read_text(encoding="utf-8"))))
+                print(manual(vault, json.loads(args.file.read_text(encoding="utf-8"))))
             case "invention-assess":
                 from .invention import assess_unregistered
-                print(assess_unregistered(vault,args.proposal))
+
+                print(assess_unregistered(vault, args.proposal))
             case "invention-generate":
                 from .invention import generate
-                part=lambda x:dict(zip(("source","start","end"),x))
-                print(generate(vault,part(args.training),[part(x) for x in args.holdout],args.seed,
-                               minimum_coverage_ppm=args.minimum_coverage_ppm,
-                               minimum_savings_ppm=args.minimum_savings_ppm,minimum_gain_ppm=args.minimum_gain_ppm))
+
+                part = lambda x: dict(zip(("source", "start", "end"), x))
+                print(
+                    generate(
+                        vault,
+                        part(args.training),
+                        [part(x) for x in args.holdout],
+                        args.seed,
+                        minimum_coverage_ppm=args.minimum_coverage_ppm,
+                        minimum_savings_ppm=args.minimum_savings_ppm,
+                        minimum_gain_ppm=args.minimum_gain_ppm,
+                    )
+                )
             case "invention-screen":
                 from .invention import screen
-                print(screen(vault,args.address))
+
+                print(screen(vault, args.address))
             case "invention-confirm":
                 from .invention import confirm
-                print(confirm(vault,args.address))
+
+                print(confirm(vault, args.address))
             case "invention-adapt":
                 from .invention import adapt
-                print(adapt(vault,args.address))
+
+                print(adapt(vault, args.address))
             case "invention-replay":
                 from .invention import replay as replay_invention
-                print("Reproduced:",replay_invention(vault,args.address))
+
+                print("Reproduced:", replay_invention(vault, args.address))
             case "water-generate":
                 from .water import generate
-                part=lambda x:dict(zip(("source","start","end"),x))
-                scenario=None
+
+                part = lambda x: dict(zip(("source", "start", "end"), x))
+                scenario = None
                 if args.scenario:
-                    if args.scenario.stat().st_size>4096:
+                    if args.scenario.stat().st_size > 4096:
                         raise ValueError("Water scenario exceeds bound")
-                    scenario=json.loads(args.scenario.read_text(encoding="utf-8"))
-                print(generate(vault,part(args.training),[part(x) for x in args.holdout],scenario,args.seed,
-                               minimum_coverage_ppm=args.minimum_coverage_ppm,
-                               minimum_gain_ppm=args.minimum_gain_ppm,minimum_segment_days=args.minimum_segment_days))
+                    scenario = json.loads(args.scenario.read_text(encoding="utf-8"))
+                print(
+                    generate(
+                        vault,
+                        part(args.training),
+                        [part(x) for x in args.holdout],
+                        scenario,
+                        args.seed,
+                        minimum_coverage_ppm=args.minimum_coverage_ppm,
+                        minimum_gain_ppm=args.minimum_gain_ppm,
+                        minimum_segment_days=args.minimum_segment_days,
+                    )
+                )
             case "water-screen":
                 from .water import screen as water_screen
-                print(water_screen(vault,args.address))
+
+                print(water_screen(vault, args.address))
             case "water-confirm":
                 from .water import confirm as water_confirm
-                print(water_confirm(vault,args.address))
+
+                print(water_confirm(vault, args.address))
             case "water-replay":
                 from .water import replay as water_replay
-                print("Reproduced:",water_replay(vault,args.address))
+
+                print("Reproduced:", water_replay(vault, args.address))
             case "plant-generate":
                 from .plant import generate
-                def part(x):return dict(zip(("source","start","end"),x))
-                print(generate(vault,part(args.training),[part(h) for h in args.holdout],args.seed))
+
+                def part(x):
+                    return dict(zip(("source", "start", "end"), x))
+
+                print(
+                    generate(vault, part(args.training), [part(h) for h in args.holdout], args.seed)
+                )
             case "plant-screen":
                 from .plant import screen
-                print(screen(vault,args.address))
+
+                print(screen(vault, args.address))
             case "plant-confirm":
                 from .plant import confirm
-                print(confirm(vault,args.address))
+
+                print(confirm(vault, args.address))
             case "plant-replay":
                 from .plant import replay
-                print("Reproduced:",replay(vault,args.address))
+
+                print("Reproduced:", replay(vault, args.address))
             case "bio-discover" | "bio-discovery-replay":
                 from . import bio_discovery
-                print((bio_discovery.discover if args.command=="bio-discover" else bio_discovery.replay)(vault,args.address))
+
+                print(
+                    (
+                        bio_discovery.discover
+                        if args.command == "bio-discover"
+                        else bio_discovery.replay
+                    )(vault, args.address)
+                )
             case "planet-catalog":
                 from .planet_catalog import acquire
-                print(acquire(vault,args.target,args.timeout))
+
+                print(acquire(vault, args.target, args.timeout))
             case "planet-screen":
                 from .planet_catalog import screen
-                print(screen(vault,args.challenge,args.catalog))
+
+                print(screen(vault, args.challenge, args.catalog))
             case "planet-replay":
                 from .planet_catalog import replay
-                print(replay(vault,args.address))
+
+                print(replay(vault, args.address))
             case "bio-fetch" | "bio-run":
                 from . import bio_lab
-                action=bio_lab.acquire if args.command=="bio-fetch" else bio_lab.run
-                print(action(vault,args.dataset,args.timeout))
+
+                action = bio_lab.acquire if args.command == "bio-fetch" else bio_lab.run
+                print(action(vault, args.dataset, args.timeout))
             case "bio-ingest":
                 from .bio_lab import ingest
-                print(ingest(vault,args.dataset,args.file))
+
+                print(ingest(vault, args.dataset, args.file))
             case "bio-decode":
                 from .bio_lab import decode
-                print(decode(vault,args.dataset,args.address))
+
+                print(decode(vault, args.dataset, args.address))
             case "bio-status":
                 from .bio_lab import status
-                print(json.dumps(status(vault,args.address),indent=2,ensure_ascii=False))
+
+                print(json.dumps(status(vault, args.address), indent=2, ensure_ascii=False))
             case "bio-plan" | "bio-fit" | "bio-challenge" | "bio-replay":
                 from . import bio_lab
-                action={"bio-plan":bio_lab.plan,"bio-fit":bio_lab.fit,
-                        "bio-challenge":bio_lab.challenge,"bio-replay":bio_lab.replay}[args.command]
-                print(action(vault,args.address))
+
+                action = {
+                    "bio-plan": bio_lab.plan,
+                    "bio-fit": bio_lab.fit,
+                    "bio-challenge": bio_lab.challenge,
+                    "bio-replay": bio_lab.replay,
+                }[args.command]
+                print(action(vault, args.address))
             case "biodiversity-count":
                 from .biodiversity_records import acquire
-                print(acquire(vault,args.year,args.timeout))
+
+                print(acquire(vault, args.year, args.timeout))
             case "biodiversity-decode":
                 from .biodiversity_records import decode
-                print(decode(vault,args.address))
+
+                print(decode(vault, args.address))
             case "biodiversity-replay":
                 from .biodiversity_records import replay
-                print("Reproduced:",replay(vault,args.address))
+
+                print("Reproduced:", replay(vault, args.address))
             case "cycle-plan":
                 from .research_cycle import freeze
-                ocean=None
+
+                ocean = None
                 if args.ocean_station:
                     from .ocean_observations import selection
-                    ocean=selection(*args.ocean_station)
-                print(freeze(vault,args.models,args.seeds,args.providers,args.rows,ocean))
+
+                    ocean = selection(*args.ocean_station)
+                print(freeze(vault, args.models, args.seeds, args.providers, args.rows, ocean))
             case "cycle-run":
                 from .research_cycle import advance
-                for checkpoint in advance(vault,args.address,args.local_limit,args.online_limit,
-                                          args.attempts,args.timeout,args.byte_limit):
-                    print(checkpoint,flush=True)
+
+                for checkpoint in advance(
+                    vault,
+                    args.address,
+                    args.local_limit,
+                    args.online_limit,
+                    args.attempts,
+                    args.timeout,
+                    args.byte_limit,
+                ):
+                    print(checkpoint, flush=True)
             case "cycle-status":
                 from .research_cycle import status
-                print(json.dumps(status(vault,args.address),indent=2,ensure_ascii=False))
+
+                print(json.dumps(status(vault, args.address), indent=2, ensure_ascii=False))
             case "cycle-replay":
                 from .research_cycle import replay
-                print("Reproduced:",replay(vault,args.address))
+
+                print("Reproduced:", replay(vault, args.address))
             case "online-plan":
                 from .online_research import freeze
-                ocean=None
+
+                ocean = None
                 if args.ocean_station:
                     from .ocean_observations import selection
-                    ocean=selection(*args.ocean_station)
-                print(freeze(vault,args.domains,args.providers,args.rows,ocean))
+
+                    ocean = selection(*args.ocean_station)
+                print(freeze(vault, args.domains, args.providers, args.rows, ocean))
             case "online-run":
                 from .online_research import advance
-                for checkpoint in advance(vault,args.address,args.limit,args.attempts,args.timeout,args.byte_limit):
-                    print(checkpoint,flush=True)
+
+                for checkpoint in advance(
+                    vault, args.address, args.limit, args.attempts, args.timeout, args.byte_limit
+                ):
+                    print(checkpoint, flush=True)
             case "online-status":
                 from .online_research import status
-                print(json.dumps(status(vault,args.address),indent=2,ensure_ascii=False))
+
+                print(json.dumps(status(vault, args.address), indent=2, ensure_ascii=False))
             case "online-replay":
                 from .online_research import replay
-                print("Reproduced:",replay(vault,args.address))
+
+                print("Reproduced:", replay(vault, args.address))
             case "research-plan":
                 from .research_portfolio import freeze
-                print(freeze(vault,args.models,args.seeds))
+
+                print(freeze(vault, args.models, args.seeds))
             case "research-run":
                 from .research_portfolio import advance
-                for checkpoint in advance(vault,args.address,args.limit):
-                    print(checkpoint,flush=True)
+
+                for checkpoint in advance(vault, args.address, args.limit):
+                    print(checkpoint, flush=True)
             case "research-status":
                 from .research_portfolio import status
-                print(json.dumps(status(vault,args.address),indent=2))
+
+                print(json.dumps(status(vault, args.address), indent=2))
             case "research-replay":
                 from .research_portfolio import replay
-                print("Reproduced:",replay(vault,args.address))
+
+                print("Reproduced:", replay(vault, args.address))
             case "ocean-summarize":
                 from .ocean import summarize
-                print(summarize(vault,args.address))
+
+                print(summarize(vault, args.address))
             case "mineral-atlas":
                 from .minerals import atlas
-                print(json.dumps(atlas(),indent=2))
+
+                print(json.dumps(atlas(), indent=2))
             case "world-capabilities":
                 from .worlds import capabilities
-                print(json.dumps(capabilities(),indent=2))
+
+                print(json.dumps(capabilities(), indent=2))
             case "world-create":
                 from .worlds import create
-                if args.file.stat().st_size>128*1024:
+
+                if args.file.stat().st_size > 128 * 1024:
                     raise ValueError("World definition exceeds bound")
-                print(create(vault,json.loads(args.file.read_text(encoding="utf-8"))))
+                print(create(vault, json.loads(args.file.read_text(encoding="utf-8"))))
             case "world-generate":
                 from .worlds import generate
-                print(generate(vault,args.model,args.seed))
+
+                print(generate(vault, args.model, args.seed))
             case "world-challenge":
                 from .worlds import challenge
-                print(challenge(vault,args.address))
+
+                print(challenge(vault, args.address))
             case "world-replay":
                 from .worlds import replay as world_replay
-                print("Reproduced:",world_replay(vault,args.address))
+
+                print("Reproduced:", world_replay(vault, args.address))
             case "world-evolve-plan":
                 from .world_evolution import plan as evolve_plan
-                print(evolve_plan(vault,args.report,args.seed))
+
+                print(evolve_plan(vault, args.report, args.seed))
             case "world-evolve-assess":
                 from .world_evolution import assess as evolve_assess
-                print(evolve_assess(vault,args.address))
+
+                print(evolve_assess(vault, args.address))
             case "world-evolve-run":
                 from .world_evolution import run as evolve_run
-                print(evolve_run(vault,args.report,args.generations,args.seed))
+
+                print(evolve_run(vault, args.report, args.generations, args.seed))
             case "world-repair-audit":
                 from .world_evolution import audit as repair_audit
-                print(repair_audit(vault,args.address))
+
+                print(repair_audit(vault, args.address))
             case "world-evolution-replay":
                 from .world_evolution import replay as evolve_replay
-                print("Reproduced:",evolve_replay(vault,args.address))
+
+                print("Reproduced:", evolve_replay(vault, args.address))
             case "transfer-policy":
-                from .transfer import create_policy,TransferBook
-                if args.file.stat().st_size>32768:
+                from .transfer import create_policy, TransferBook
+
+                if args.file.stat().st_size > 32768:
                     raise ValueError("Trust policy file exceeds bound")
-                print(TransferBook(vault).trust(create_policy(vault,json.loads(args.file.read_text(encoding="utf-8")))))
+                print(
+                    TransferBook(vault).trust(
+                        create_policy(vault, json.loads(args.file.read_text(encoding="utf-8")))
+                    )
+                )
             case "transfer-dossier":
-                from .transfer import create_dossier,TransferBook
-                a=create_dossier(vault,args.report,args.policy,args.prior)
-                print(json.dumps(TransferBook(vault).register(a),indent=2))
+                from .transfer import create_dossier, TransferBook
+
+                a = create_dossier(vault, args.report, args.policy, args.prior)
+                print(json.dumps(TransferBook(vault).register(a), indent=2))
             case "transfer-event":
-                from .transfer import sign_event,TransferBook
-                if args.payload.stat().st_size>32768:
+                from .transfer import sign_event, TransferBook
+
+                if args.payload.stat().st_size > 32768:
                     raise ValueError("Transfer event payload exceeds bound")
-                book=TransferBook(vault);state=book.status(args.dossier)
-                a=sign_event(vault,args.dossier,state["head"],args.kind,
-                             json.loads(args.payload.read_text(encoding="utf-8")),args.key)
-                print(json.dumps(book.append(a),indent=2))
+                book = TransferBook(vault)
+                state = book.status(args.dossier)
+                a = sign_event(
+                    vault,
+                    args.dossier,
+                    state["head"],
+                    args.kind,
+                    json.loads(args.payload.read_text(encoding="utf-8")),
+                    args.key,
+                )
+                print(json.dumps(book.append(a), indent=2))
             case "transfer-import-event":
-                from .transfer import TransferBook,validate as validate_transfer,verify_links as verify_transfer,EVENT
-                if args.file.stat().st_size>65536:
+                from .transfer import (
+                    TransferBook,
+                    validate as validate_transfer,
+                    verify_links as verify_transfer,
+                    EVENT,
+                )
+
+                if args.file.stat().st_size > 65536:
                     raise ValueError("Transfer event exceeds bound")
-                event=json.loads(args.file.read_text(encoding="utf-8"))
-                if not isinstance(event,dict) or event.get("schema")!=EVENT:
+                event = json.loads(args.file.read_text(encoding="utf-8"))
+                if not isinstance(event, dict) or event.get("schema") != EVENT:
                     raise ValueError("Expected signed transfer event")
-                validate_transfer(event);verify_transfer(vault,event)
-                print(json.dumps(TransferBook(vault).append(vault.publish_manifest(event)),indent=2))
+                validate_transfer(event)
+                verify_transfer(vault, event)
+                print(
+                    json.dumps(TransferBook(vault).append(vault.publish_manifest(event)), indent=2)
+                )
             case "transfer-register":
                 from .transfer import TransferBook
-                print(json.dumps(TransferBook(vault).register(args.address),indent=2))
+
+                print(json.dumps(TransferBook(vault).register(args.address), indent=2))
             case "transfer-status":
                 from .transfer import TransferBook
-                print(json.dumps(TransferBook(vault).status(args.address),indent=2))
+
+                print(json.dumps(TransferBook(vault).status(args.address), indent=2))
             case "transfer-untrust":
                 from .transfer import TransferBook
-                TransferBook(vault).untrust(args.address);print("Local trust removed:",args.address)
+
+                TransferBook(vault).untrust(args.address)
+                print("Local trust removed:", args.address)
             case "transfer-feedback":
                 from .transfer import TransferBook
+
                 print(TransferBook(vault).feedback(args.address))
             case "transfer-replay":
                 from .transfer import replay as transfer_replay
-                print("Reproduced:",transfer_replay(vault,args.address))
+
+                print("Reproduced:", transfer_replay(vault, args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

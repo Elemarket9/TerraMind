@@ -4,6 +4,7 @@ Reads only the local content-addressed Vault and durable SQLite service state.
 Never performs network requests and never elevates exploratory anomalies or
 metadata leads into confirmed scientific discoveries.
 """
+
 from __future__ import annotations
 
 from collections import Counter
@@ -91,13 +92,19 @@ def render_prometheus(m: dict) -> str:
         "# TYPE terramind_biology_jobs_total gauge",
     ]
     for state in ("PENDING", "ACQUIRED", "COMPLETE", "FAILED"):
-        lines.append(f'terramind_biology_jobs_total{{state="{state}"}} {m["biology_states"].get(state, 0)}')
-    lines.extend([
-        "# HELP terramind_empirical_jobs_total Live empirical observation streams by state.",
-        "# TYPE terramind_empirical_jobs_total gauge",
-    ])
+        lines.append(
+            f'terramind_biology_jobs_total{{state="{state}"}} {m["biology_states"].get(state, 0)}'
+        )
+    lines.extend(
+        [
+            "# HELP terramind_empirical_jobs_total Live empirical observation streams by state.",
+            "# TYPE terramind_empirical_jobs_total gauge",
+        ]
+    )
     for state in ("PENDING", "ACQUIRED", "COMPLETE", "FAILED"):
-        lines.append(f'terramind_empirical_jobs_total{{state="{state}"}} {m["empirical_states"].get(state, 0)}')
+        lines.append(
+            f'terramind_empirical_jobs_total{{state="{state}"}} {m["empirical_states"].get(state, 0)}'
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -165,12 +172,14 @@ def build(vault) -> dict:
             samples = []
             for item in cat[:10]:
                 src = (item.get("sources") or [{}])[0]
-                samples.append({
-                    "doi": item.get("doi"),
-                    "domain": src.get("domain"),
-                    "title": src.get("title"),
-                    "year": src.get("year"),
-                })
+                samples.append(
+                    {
+                        "doi": item.get("doi"),
+                        "domain": src.get("domain"),
+                        "title": src.get("title"),
+                        "year": src.get("year"),
+                    }
+                )
             dossier["online_catalogue"] = {
                 "unique_dois": len(cat),
                 "provider_ok": dict(sorted(prov_ok.items())),
@@ -196,8 +205,14 @@ def build(vault) -> dict:
                 entry["summary"] = rep.get("summary")
                 entry["analysis"] = {
                     k: rep["analysis"].get(k)
-                    for k in ("evaluated", "anomaly_count", "holdout_points",
-                              "rolling_median_mae", "persistence_mae", "challenger_winner")
+                    for k in (
+                        "evaluated",
+                        "anomaly_count",
+                        "holdout_points",
+                        "rolling_median_mae",
+                        "persistence_mae",
+                        "challenger_winner",
+                    )
                 }
                 entry["top_anomalies"] = rep["analysis"].get("anomaly_candidates", [])[:5]
             except Exception:
@@ -240,13 +255,15 @@ def render_markdown(d: dict) -> str:
     run = d.get("run")
     if run:
         dur = f" ({run['duration_seconds']}s)" if run["duration_seconds"] is not None else ""
-        lines.extend([
-            f"- **Cycle:** #{run['id']} — `{run['outcome']}`{dur}",
-            f"- **Plan Hash:** `{run['plan']}`",
-            f"- **Progress:** Local `{run['local_done']}/{run['local_total']}` | "
-            f"Online `{run['online_done']}/{run['online_total']}` (`{run['online_failed']}` failed, "
-            f"`{run['catalogue_count']}` DOIs)",
-        ])
+        lines.extend(
+            [
+                f"- **Cycle:** #{run['id']} — `{run['outcome']}`{dur}",
+                f"- **Plan Hash:** `{run['plan']}`",
+                f"- **Progress:** Local `{run['local_done']}/{run['local_total']}` | "
+                f"Online `{run['online_done']}/{run['online_total']}` (`{run['online_failed']}` failed, "
+                f"`{run['catalogue_count']}` DOIs)",
+            ]
+        )
     lines.append("")
 
     if d["live_empirical"]:
@@ -280,9 +297,11 @@ def render_markdown(d: dict) -> str:
         for b in d["biology"]:
             line = f"- **`{b['name']}`** (`{b['state']}`)"
             if b.get("selected"):
-                line += (f": outcome=`{b['outcome']}`, target=`{b['target']}`, "
-                         f"selected=`{b['selected']}`, baseline_mae=`{b['baseline_mae']}`, "
-                         f"holdout_mae=`{b['holdout_mae']}`")
+                line += (
+                    f": outcome=`{b['outcome']}`, target=`{b['target']}`, "
+                    f"selected=`{b['selected']}`, baseline_mae=`{b['baseline_mae']}`, "
+                    f"holdout_mae=`{b['holdout_mae']}`"
+                )
             elif b.get("error"):
                 line += f": error=`{b['error']}`"
             lines.append(line)
@@ -296,21 +315,25 @@ def render_markdown(d: dict) -> str:
 
     cat = d["online_catalogue"]
     if cat["unique_dois"] or cat["provider_ok"] or cat["provider_failed"]:
-        lines.extend([
-            "## Public Literature & Dataset Catalogue",
-            "",
-            f"- **Unique DOIs Archived:** {cat['unique_dois']}",
-            f"- **Succeeded by Provider:** `{cat['provider_ok']}`",
-            f"- **Failed by Provider:** `{cat['provider_failed']}`",
-            "",
-        ])
+        lines.extend(
+            [
+                "## Public Literature & Dataset Catalogue",
+                "",
+                f"- **Unique DOIs Archived:** {cat['unique_dois']}",
+                f"- **Succeeded by Provider:** `{cat['provider_ok']}`",
+                f"- **Failed by Provider:** `{cat['provider_failed']}`",
+                "",
+            ]
+        )
         for s in cat["sample_dois"][:5]:
             lines.append(f"- `{s['doi']}` ({s.get('domain')}, {s.get('year')}): {s.get('title')}")
         lines.append("")
 
-    lines.extend([
-        "---",
-        f"> **Scientific Scope:** {d['scientific_notice']}",
-        "",
-    ])
+    lines.extend(
+        [
+            "---",
+            f"> **Scientific Scope:** {d['scientific_notice']}",
+            "",
+        ]
+    )
     return "\n".join(lines)

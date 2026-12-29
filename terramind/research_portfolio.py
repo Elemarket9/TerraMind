@@ -3,6 +3,7 @@
 Each laboratory keeps its own evidence scope. A portfolio is an index of
 campaigns, not a new scientific verdict or a confidence aggregator.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -17,28 +18,45 @@ MAX_CAMPAIGNS = 24
 
 
 def _selections(models, seeds):
-    require(isinstance(models, list) and 1 <= len(models) <= MAX_CAMPAIGNS
-            and all(isinstance(m, str) and m in worlds.registry() for m in models)
-            and models == sorted(set(models)), "Invalid portfolio model selection")
-    require(isinstance(seeds, list) and 1 <= len(seeds) <= MAX_CAMPAIGNS
-            and all(exact_int(seed, 0, 2**63-1) for seed in seeds)
-            and seeds == sorted(set(seeds)) and len(models)*len(seeds) <= MAX_CAMPAIGNS,
-            "Invalid portfolio seed selection or campaign budget")
+    require(
+        isinstance(models, list)
+        and 1 <= len(models) <= MAX_CAMPAIGNS
+        and all(isinstance(m, str) and m in worlds.registry() for m in models)
+        and models == sorted(set(models)),
+        "Invalid portfolio model selection",
+    )
+    require(
+        isinstance(seeds, list)
+        and 1 <= len(seeds) <= MAX_CAMPAIGNS
+        and all(exact_int(seed, 0, 2**63 - 1) for seed in seeds)
+        and seeds == sorted(set(seeds))
+        and len(models) * len(seeds) <= MAX_CAMPAIGNS,
+        "Invalid portfolio seed selection or campaign budget",
+    )
 
 
 def validate(value):
     kind = value.get("schema")
     if kind == PLAN:
-        require(keys(value, "schema created_at models seeds campaigns")
-                and timestamp(value["created_at"]), "Invalid portfolio plan")
+        require(
+            keys(value, "schema created_at models seeds campaigns")
+            and timestamp(value["created_at"]),
+            "Invalid portfolio plan",
+        )
         _selections(value["models"], value["seeds"])
-        require(refs(value["campaigns"], MAX_CAMPAIGNS)
-                and len(value["campaigns"]) == len(value["models"])*len(value["seeds"]),
-                "Portfolio campaign denominator mismatch")
+        require(
+            refs(value["campaigns"], MAX_CAMPAIGNS)
+            and len(value["campaigns"]) == len(value["models"]) * len(value["seeds"]),
+            "Portfolio campaign denominator mismatch",
+        )
     elif kind == PROGRESS:
-        require(keys(value, "schema plan summaries") and address(value["plan"])
-                and refs(value["summaries"], MAX_CAMPAIGNS) and value["summaries"],
-                "Invalid portfolio checkpoint")
+        require(
+            keys(value, "schema plan summaries")
+            and address(value["plan"])
+            and refs(value["summaries"], MAX_CAMPAIGNS)
+            and value["summaries"],
+            "Invalid portfolio checkpoint",
+        )
     else:
         raise ValueError("Unknown portfolio schema")
 
@@ -58,33 +76,49 @@ def verify_links(vault, value):
         expected = [(model, seed) for seed in value["seeds"] for model in value["models"]]
         for ref, (model, seed) in zip(value["campaigns"], expected):
             campaign = _verified(vault, ref, worlds.CAMPAIGN)
-            require(campaign["model"] == model and campaign["seed"] == seed
-                    and campaign["created_at"] == value["created_at"],
-                    "Portfolio campaign selection mismatch")
+            require(
+                campaign["model"] == model
+                and campaign["seed"] == seed
+                and campaign["created_at"] == value["created_at"],
+                "Portfolio campaign selection mismatch",
+            )
     else:
         plan = _verified(vault, value["plan"], PLAN)
-        require(len(value["summaries"]) <= len(plan["campaigns"]),
-                "Portfolio checkpoint exceeds frozen denominator")
+        require(
+            len(value["summaries"]) <= len(plan["campaigns"]),
+            "Portfolio checkpoint exceeds frozen denominator",
+        )
         for ref, campaign in zip(value["summaries"], plan["campaigns"]):
             summary = _verified(vault, ref, worlds.SUMMARY)
-            require(summary["campaign"] == campaign, "Portfolio summary does not match frozen campaign order")
+            require(
+                summary["campaign"] == campaign,
+                "Portfolio summary does not match frozen campaign order",
+            )
 
 
 def freeze(vault, models=None, seeds=None, created_at=None):
     models = sorted(worlds.registry()) if models is None else models
     seeds = [0] if seeds is None else seeds
     # Validate types before sorting to avoid silently dropping duplicate jobs.
-    require(isinstance(models, list) and all(isinstance(m, str) for m in models)
-            and isinstance(seeds, list) and all(type(s) is int for s in seeds),
-            "Invalid portfolio selection")
+    require(
+        isinstance(models, list)
+        and all(isinstance(m, str) for m in models)
+        and isinstance(seeds, list)
+        and all(type(s) is int for s in seeds),
+        "Invalid portfolio selection",
+    )
     models, seeds = sorted(models), sorted(seeds)
     _selections(models, seeds)
     ts = created_at if created_at is not None else datetime.now(timezone.utc).isoformat()
     require(timestamp(ts), "Invalid portfolio time")
-    campaigns = [worlds.generate(vault, model, seed, ts)
-                 for seed in seeds for model in models]
-    value = {"schema": PLAN, "created_at": ts, "models": models,
-             "seeds": seeds, "campaigns": campaigns}
+    campaigns = [worlds.generate(vault, model, seed, ts) for seed in seeds for model in models]
+    value = {
+        "schema": PLAN,
+        "created_at": ts,
+        "models": models,
+        "seeds": seeds,
+        "campaigns": campaigns,
+    }
     validate(value)
     verify_links(vault, value)
     return vault.publish_manifest(value)
@@ -106,7 +140,7 @@ def advance(vault, root, limit=1):
     # checkpoint. A structurally valid but fabricated result cannot be reused.
     for ref in summaries:
         worlds.replay(vault, ref)
-    remaining = plan["campaigns"][len(summaries):][:limit]
+    remaining = plan["campaigns"][len(summaries) :][:limit]
     if not remaining:
         yield root
         return
@@ -126,14 +160,29 @@ def status(vault, root):
         campaign = vault.manifest(ref)
         backend = worlds.model(campaign["model"])
         summary = summaries[index] if index < len(summaries) else None
-        jobs.append({"campaign": ref, "model": campaign["model"], "seed": campaign["seed"],
-                     "domain": backend.DOMAIN, "lane": backend.LANE, "scope": backend.SCOPE,
-                     "state": "RECORDED" if summary else "PENDING", "summary": summary,
-                     "verdict_counts": vault.manifest(summary)["counts"] if summary else None})
-    return {"plan": plan_ref, "checkpoint": root, "completed": len(summaries),
-            "planned": len(jobs), "complete": len(summaries) == len(jobs), "jobs": jobs,
-            "verification": "Structural links checked; use research-replay to recompute results.",
-            "scope": "Per-campaign evidence only; no aggregate scientific or empirical verdict."}
+        jobs.append(
+            {
+                "campaign": ref,
+                "model": campaign["model"],
+                "seed": campaign["seed"],
+                "domain": backend.DOMAIN,
+                "lane": backend.LANE,
+                "scope": backend.SCOPE,
+                "state": "RECORDED" if summary else "PENDING",
+                "summary": summary,
+                "verdict_counts": vault.manifest(summary)["counts"] if summary else None,
+            }
+        )
+    return {
+        "plan": plan_ref,
+        "checkpoint": root,
+        "completed": len(summaries),
+        "planned": len(jobs),
+        "complete": len(summaries) == len(jobs),
+        "jobs": jobs,
+        "verification": "Structural links checked; use research-replay to recompute results.",
+        "scope": "Per-campaign evidence only; no aggregate scientific or empirical verdict.",
+    }
 
 
 def replay(vault, root):

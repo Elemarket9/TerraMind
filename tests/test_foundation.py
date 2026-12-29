@@ -1,11 +1,20 @@
 """Synthetic records test software behavior only, not scientific validity."""
+
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 
-from terramind.ghcn import BASE, ingest, ingest_native, parse_daily, replay, station_metadata, validate_station
+from terramind.ghcn import (
+    BASE,
+    ingest,
+    ingest_native,
+    parse_daily,
+    replay,
+    station_metadata,
+    validate_station,
+)
 from terramind.vault import IntegrityError, Vault
 
 STATION = "JA000000001"
@@ -14,8 +23,12 @@ VERSION = b"fixture version: not real observations"
 
 
 def daily(element="PRCP", *, year=2024, month=2, first=42, quality="X"):
-    return (f"{STATION}{year:04d}{month:02d}{element}"
-            + f"{first:5d} {quality}A" + "-9999   " * 30 + "\n").encode()
+    return (
+        f"{STATION}{year:04d}{month:02d}{element}"
+        + f"{first:5d} {quality}A"
+        + "-9999   " * 30
+        + "\n"
+    ).encode()
 
 
 class FoundationTests(unittest.TestCase):
@@ -34,7 +47,9 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(m["observations"]["count"], 29)
         self.assertEqual(m["observations"]["missing_count"], 28)
         self.assertEqual(m["observations"]["provider_flagged_count"], 1)
-        observations = [json.loads(line) for line in self.vault.get(m["observations"]["sha256"]).splitlines()]
+        observations = [
+            json.loads(line) for line in self.vault.get(m["observations"]["sha256"]).splitlines()
+        ]
         self.assertEqual(observations[0]["normalized_value"], "4.2")
         self.assertEqual(observations[0]["quality_flag"], "X")
         self.assertIsNone(observations[0]["timezone"])
@@ -83,7 +98,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_station_validation_and_geo_bounds(self):
         self.assertEqual(station_metadata(META, STATION)["longitude"], "139.0000")
-        for bad in ("../data", "US", "x"*11):
+        for bad in ("../data", "US", "x" * 11):
             with self.assertRaises(ValueError):
                 validate_station(bad)
         with self.assertRaises(ValueError):
@@ -91,10 +106,11 @@ class FoundationTests(unittest.TestCase):
 
     def test_snapshot_portable(self):
         import shutil
+
         with tempfile.TemporaryDirectory() as another:
             address = ingest(self.vault, STATION, META, daily(), VERSION)
-            shutil.copytree(self.vault.root, Path(another)/"node")
-            self.assertEqual(replay(Vault(Path(another)/"node"), address), address)
+            shutil.copytree(self.vault.root, Path(another) / "node")
+            self.assertEqual(replay(Vault(Path(another) / "node"), address), address)
 
     def test_nonleap_day_and_provenance_metadata(self):
         obs = list(parse_daily(daily(year=2023), STATION))
@@ -103,24 +119,43 @@ class FoundationTests(unittest.TestCase):
         self.assertIsNone(obs[0]["calibration"])
 
     def fixture_native(self, *, changed_after=False, wrong_time=False, wrong_url=False):
-        inputs = {"version": VERSION, "stations": META, "daily": daily(),
-                  "version_after": b"changed" if changed_after else VERSION}
-        urls = {"version": "ghcnd-version.txt", "version_after": "ghcnd-version.txt",
-                "stations": "ghcnd-stations.txt", "daily": "all/" + STATION + ".dly"}
+        inputs = {
+            "version": VERSION,
+            "stations": META,
+            "daily": daily(),
+            "version_after": b"changed" if changed_after else VERSION,
+        }
+        urls = {
+            "version": "ghcnd-version.txt",
+            "version_after": "ghcnd-version.txt",
+            "stations": "ghcnd-stations.txt",
+            "daily": "all/" + STATION + ".dly",
+        }
         refs = {}
         for i, (name, payload) in enumerate(inputs.items()):
             t = f"2026-01-01T00:00:0{0 if wrong_time and name == 'version_after' else i}Z"
-            refs[name] = self.vault.publish_manifest({
-                "schema": "terramind.acquisition.v1", "acquired_at": t, "started_at": t,
-                "acquisition_id": f"{i:032x}", "byte_size": len(payload),
-                "content_type": "text/plain", "dataset_version": "fixture",
-                "etag": "", "expected_sha256": None, "format": "fixture",
-                "last_modified": "", "metadata_origin": "operator_supplied",
-                "origin": "https", "processing_level": "test-only",
-                "provider": "test_fixture", "rights": "test-only",
-                "sha256": self.vault.put(payload),
-                "source_uri": BASE + ("wrong" if wrong_url and name == "daily" else urls[name]),
-            })
+            refs[name] = self.vault.publish_manifest(
+                {
+                    "schema": "terramind.acquisition.v1",
+                    "acquired_at": t,
+                    "started_at": t,
+                    "acquisition_id": f"{i:032x}",
+                    "byte_size": len(payload),
+                    "content_type": "text/plain",
+                    "dataset_version": "fixture",
+                    "etag": "",
+                    "expected_sha256": None,
+                    "format": "fixture",
+                    "last_modified": "",
+                    "metadata_origin": "operator_supplied",
+                    "origin": "https",
+                    "processing_level": "test-only",
+                    "provider": "test_fixture",
+                    "rights": "test-only",
+                    "sha256": self.vault.put(payload),
+                    "source_uri": BASE + ("wrong" if wrong_url and name == "daily" else urls[name]),
+                }
+            )
         return refs
 
     def test_native_snapshot_preserves_acquisition_records_and_replays(self):

@@ -23,8 +23,13 @@ class TwoSatTests(unittest.TestCase):
                 seen += 1
             self.assertEqual(seen, expected)
         for alg in cs.ALGORITHMS[1:]:
-            w = definition(cs.MODEL, {"family": "canonical_two", "algorithm": alg},
-                           cs.protocol(), {"kind": "correct_decisions_on_frozen_instances"}, TS)
+            w = definition(
+                cs.MODEL,
+                {"family": "canonical_two", "algorithm": alg},
+                cs.protocol(),
+                {"kind": "correct_decisions_on_frozen_instances"},
+                TS,
+            )
             verdict, _, metrics, _ = cs.challenge(w)
             self.assertEqual(verdict, "CONTRADICTED_IN_SCOPE")
             self.assertGreater(metrics["invalid_certificates"], 0)
@@ -39,25 +44,31 @@ class TwoSatTests(unittest.TestCase):
         # At least one of the paths cannot be replaced with an unsupported edge.
         other["negative_to_positive"] = [-c["variable"], c["variable"]]
         self.assertFalse(cs.verify_certificate(f, other))
-        self.assertFalse(cs.verify_certificate(f, {"kind": "SAT", "assignment": [True]*3}))
-        self.assertFalse(cs.verify_certificate(f, {"kind": "UNSAT_EMPTY_CLAUSE", "clause_index": 0}))
+        self.assertFalse(cs.verify_certificate(f, {"kind": "SAT", "assignment": [True] * 3}))
+        self.assertFalse(
+            cs.verify_certificate(f, {"kind": "UNSAT_EMPTY_CLAUSE", "clause_index": 0})
+        )
         self.assertTrue(cs.graph_work_valid(f, work, "scc"))
 
     def test_input_and_certificate_validation(self):
-        for f in ({"variables": True, "clauses": []},
-                  {"variables": 2, "clauses": [[0]]},
-                  {"variables": 2, "clauses": [[3]]},
-                  {"variables": 2, "clauses": [[True]]},
-                  {"variables": 2, "clauses": [[1, 1, 1]]},
-                  {"variables": 10001, "clauses": []}):
+        for f in (
+            {"variables": True, "clauses": []},
+            {"variables": 2, "clauses": [[0]]},
+            {"variables": 2, "clauses": [[3]]},
+            {"variables": 2, "clauses": [[True]]},
+            {"variables": 2, "clauses": [[1, 1, 1]]},
+            {"variables": 10001, "clauses": []},
+        ):
             with self.assertRaises(IntegrityError):
                 cs.solve(f)
         f = {"variables": 1, "clauses": [[1]]}
         self.assertFalse(cs.verify_certificate(f, {"kind": "SAT", "assignment": [1]}))
         self.assertTrue(cs.verify_certificate(f, {"kind": "SAT", "assignment": [True]}))
         self.assertFalse(cs.verify_certificate(f, {"kind": "SAT", "assignment": [False]}))
-        for f, expect in (({"variables": 0, "clauses": [[]]}, False),
-                          ({"variables": 0, "clauses": []}, True)):
+        for f, expect in (
+            ({"variables": 0, "clauses": [[]]}, False),
+            ({"variables": 0, "clauses": []}, True),
+        ):
             c, _ = cs.solve(f)
             self.assertEqual(c["kind"] == "SAT", expect)
             self.assertTrue(cs.verify_certificate(f, c))
@@ -75,9 +86,13 @@ class TwoSatTests(unittest.TestCase):
     def test_world_replay_rejects_forged_claim(self):
         with TemporaryDirectory() as td:
             v = Vault(Path(td))
-            world = definition(cs.MODEL, {"algorithm": "scc", "formula":
-                               {"variables": 2, "clauses": [[1], [-1, 2], [-2]]}},
-                               cs.protocol(), {"kind": "correct_decisions_on_frozen_instances"}, TS)
+            world = definition(
+                cs.MODEL,
+                {"algorithm": "scc", "formula": {"variables": 2, "clauses": [[1], [-1, 2], [-2]]}},
+                cs.protocol(),
+                {"kind": "correct_decisions_on_frozen_instances"},
+                TS,
+            )
             a = challenge(v, create(v, world))
             m = v.verify(a)
             self.assertEqual(m["verdict"], "FORMALLY_ESTABLISHED")
@@ -96,6 +111,7 @@ class TwoSatTests(unittest.TestCase):
             campaign = generate(v, cs.MODEL, 47, TS)
             self.assertEqual(campaign, generate(v, cs.MODEL, 47, TS))
             summary = challenge(v, campaign)
-            self.assertEqual(v.verify(summary)["counts"],
-                             {"FORMALLY_ESTABLISHED": 3, "CONTRADICTED_IN_SCOPE": 2})
+            self.assertEqual(
+                v.verify(summary)["counts"], {"FORMALLY_ESTABLISHED": 3, "CONTRADICTED_IN_SCOPE": 2}
+            )
             self.assertEqual(replay(v, summary), summary)
