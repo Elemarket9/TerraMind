@@ -112,6 +112,10 @@ def graph_valid(g):
 
 def validate_manifest(m):
     schema = m.get("schema")
+    if isinstance(schema,str) and schema.startswith("terramind.invention-water-"):
+        from .water import validate
+        validate(m)
+        return
     require(isinstance(schema, str) and schema in SCHEMAS, "Unknown invention schema")
     if schema == PROPOSAL:
         require(keys(m, "schema type domains generator created_at seed question claim graph assumptions "
@@ -120,7 +124,7 @@ def validate_manifest(m):
                 and isinstance(m["domains"], list) and 1 <= len(m["domains"]) <= 12
                 and all(text(x, 100) for x in m["domains"])
                 and len(set(m["domains"])) == len(m["domains"])
-                and m["generator"] in ("manual.v1", GENERATOR)
+                and m["generator"] in ("manual.v1", GENERATOR, "dream.rainwater-reserve-grid.v1")
                 and timestamp(m["created_at"]) and exact_int(m["seed"], 0, 2**63-1)
                 and all(text(m[k], 4000) for k in ("question", "claim", "prediction", "falsification"))
                 and graph_valid(m["graph"])
@@ -132,6 +136,9 @@ def validate_manifest(m):
                     and policy_valid(m["parameters"]) and m["parameters"]["mode"] == "adaptive"
                     and m["evidence"] == [] and m["parents"] == [],
                     "Invalid executable telemetry candidate")
+        elif m["generator"] == "dream.rainwater-reserve-grid.v1":
+            from .water import valid_proposal
+            require(valid_proposal(m), "Invalid water design")
         else:
             # Manual designs are inert descriptions, not dynamically loaded code.
             require(m["parameters"] == {}, "Manual proposal parameters require a registered schema")
@@ -187,6 +194,9 @@ def validate_manifest(m):
 
 def manifest_refs(m):
     kind = m["schema"]
+    if kind.startswith("terramind.invention-water-"):
+        from .water import manifest_refs as water_refs
+        return water_refs(m)
     if kind == PROPOSAL:
         return [*m["evidence"], *m["parents"]]
     if kind == PLAN:
@@ -199,12 +209,19 @@ def manifest_refs(m):
 
 
 def blob_refs(m):
+    if m["schema"].startswith("terramind.invention-water-"):
+        from .water import blob_refs as water_refs
+        return water_refs(m)
     return [m["rows"]["sha256"]] if m["schema"] in (SCREEN, CONFIRM) else []
 
 
 def verify_links(vault, m):
     """Integrity only; replay is required to establish a computed result."""
     kind = m["schema"]
+    if kind.startswith("terramind.invention-water-"):
+        from .water import verify_links as water_links
+        water_links(vault,m)
+        return
     if kind == PROPOSAL:
         for p in m["parents"]:
             require(vault.manifest(p)["schema"] == PROPOSAL, "Parent is not an invention")
@@ -503,10 +520,11 @@ def confirm(vault, screen_id):
 
 def capabilities():
     return {"proposal_types": sorted(KINDS),
-            "executable_generators": {GENERATOR: ["SYSTEM"]},
-            "validators": {VALIDATOR: ["SYSTEM"], "challenger.legacy-research-adapter.v1": ["FORMULA", "THEORY"]},
+            "executable_generators": {GENERATOR: ["SYSTEM"], "dream.rainwater-reserve-grid.v1": ["SYSTEM"]},
+            "validators": {VALIDATOR: ["SYSTEM"], "challenger.rainwater-conservation.v1": ["SYSTEM"],
+                           "challenger.legacy-research-adapter.v1": ["FORMULA", "THEORY"]},
             "unregistered_claims": "INCONCLUSIVE",
-            "scope": "Retrospective environmental telemetry and existing scientific evidence replay; no physical validation."}
+            "scope": "Retrospective environmental telemetry, nonpotable water allocation and existing scientific evidence replay; no physical validation."}
 
 
 def adapter_record(source, m):
@@ -545,6 +563,9 @@ def adapt(vault, source):
 
 def replay(vault, address_):
     m = vault.verify(address_)
+    if m["schema"].startswith("terramind.invention-water-"):
+        from .water import replay as water_replay
+        return water_replay(vault,address_)
     if m["schema"] == SCREEN:
         reproduced = computed_screen(vault, m["plan"])
     elif m["schema"] == CONFIRM:

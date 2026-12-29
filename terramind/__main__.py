@@ -269,6 +269,16 @@ def main(argv=None) -> int:
     inv_plan.add_argument("--minimum-gain-ppm",type=int,default=50000)
     for command in ("invention-screen","invention-confirm","invention-replay","invention-adapt"):
         sub.add_parser(command).add_argument("address")
+    water=sub.add_parser("water-generate",help="Freeze nonpotable rainwater system design campaign")
+    water.add_argument("--training",nargs=3,required=True,metavar=("SNAPSHOT","START","END"))
+    water.add_argument("--holdout",nargs=3,action="append",required=True,metavar=("SNAPSHOT","START","END"))
+    water.add_argument("--scenario",type=Path,help="Optional explicit research scenario JSON")
+    water.add_argument("--seed",type=int,default=0)
+    water.add_argument("--minimum-coverage-ppm",type=int,default=800000)
+    water.add_argument("--minimum-gain-ppm",type=int,default=30000)
+    water.add_argument("--minimum-segment-days",type=int,default=7)
+    for command in ("water-screen","water-confirm","water-replay"):
+        sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -545,6 +555,26 @@ def main(argv=None) -> int:
             case "invention-replay":
                 from .invention import replay as replay_invention
                 print("Reproduced:",replay_invention(vault,args.address))
+            case "water-generate":
+                from .water import generate
+                part=lambda x:dict(zip(("source","start","end"),x))
+                scenario=None
+                if args.scenario:
+                    if args.scenario.stat().st_size>4096:
+                        raise ValueError("Water scenario exceeds bound")
+                    scenario=json.loads(args.scenario.read_text(encoding="utf-8"))
+                print(generate(vault,part(args.training),[part(x) for x in args.holdout],scenario,args.seed,
+                               minimum_coverage_ppm=args.minimum_coverage_ppm,
+                               minimum_gain_ppm=args.minimum_gain_ppm,minimum_segment_days=args.minimum_segment_days))
+            case "water-screen":
+                from .water import screen as water_screen
+                print(water_screen(vault,args.address))
+            case "water-confirm":
+                from .water import confirm as water_confirm
+                print(water_confirm(vault,args.address))
+            case "water-replay":
+                from .water import replay as water_replay
+                print("Reproduced:",water_replay(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

@@ -75,3 +75,6 @@ safety warning without independent validation. No predetermined finish dates.
 - `challenger.telemetry-replay.v1`: causal selective relay evaluation, exact comparison with 314 fixed baselines, frozen holdouts and archived negative controls.
 - `challenger.legacy-research-adapter.v1`: replay and preserve existing symbolic and astronomical conclusions.
 - Unsupported typed proposals remain inconclusive. See [implementation and real evidence](INVENTION_IMPLEMENTATION.md).
+
+- `dream.rainwater-reserve-grid.v1`: 108 typed causal nonpotable water allocation controllers with frozen model assumptions.
+- `challenger.rainwater-conservation.v1`: exact integer mass/demand balances, 77 comparators, three sensitivity conditions, disjoint holdouts and replayable daily traces. See [water systems research](WATER_SYSTEMS.md).

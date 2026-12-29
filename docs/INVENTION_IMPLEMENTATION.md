@@ -107,3 +107,5 @@ Next implementation milestones: broader safe engineering/algorithm generators,
 independent novelty research, quantitative uncertainty and prospective testing,
 domain-specific model and measurement adapters. Do not treat inert schema
 support as an executable domain validator.
+
+A second executable system validator, [rainwater conservation and allocation](WATER_SYSTEMS.md), now tests physical stock/flow constraints, 108 candidates and 77 baselines on real rainfall.
