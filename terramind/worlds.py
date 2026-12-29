@@ -47,7 +47,7 @@ def definition(name,parameters,protocol,claim,created_at,seed=0,parent=None):
 
 def validate(m):
     kind=m.get("schema")
-    if isinstance(kind,str) and (kind.startswith("terramind.world-evolution-") or kind=="terramind.world-prediction.v1"):
+    if isinstance(kind,str) and (kind.startswith("terramind.world-evolution-") or kind in ("terramind.world-prediction.v1","terramind.world-repair-audit.v1")):
         from .world_evolution import validate as evolution_validate
         evolution_validate(m)
         return
@@ -92,7 +92,7 @@ def validate(m):
 
 def manifest_refs(m):
     k=m["schema"]
-    if k.startswith("terramind.world-evolution-") or k=="terramind.world-prediction.v1":
+    if k.startswith("terramind.world-evolution-") or k in ("terramind.world-prediction.v1","terramind.world-repair-audit.v1"):
         from .world_evolution import manifest_refs as evolution_refs
         return evolution_refs(m)
     if k==WORLD:return [m["parent"]] if m["parent"] else []
@@ -107,7 +107,7 @@ def blob_refs(m):
 
 def verify_links(vault,m):
     k=m["schema"]
-    if k.startswith("terramind.world-evolution-") or k=="terramind.world-prediction.v1":
+    if k.startswith("terramind.world-evolution-") or k in ("terramind.world-prediction.v1","terramind.world-repair-audit.v1"):
         from .world_evolution import verify_links as evolution_links
         evolution_links(vault,m)
         return
@@ -195,7 +195,7 @@ def challenge(vault,root):
 
 def replay(vault,address_):
     m=vault.verify(address_)
-    if m["schema"].startswith("terramind.world-evolution-"):
+    if m["schema"].startswith("terramind.world-evolution-") or m["schema"]=="terramind.world-repair-audit.v1":
         from .world_evolution import replay as evolution_replay
         return evolution_replay(vault,address_)
     if m["schema"]==REPORT:

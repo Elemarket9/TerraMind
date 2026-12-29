@@ -94,3 +94,5 @@ safety warning without independent validation. No predetermined finish dates.
 - `oracle.local-model-sensitivity.v1`: immutable, model-only prediction issuance and interval/persistence comparison. See [World Evolution](WORLD_EVOLUTION.md).
 
 - Virtual-to-Real transfer: immutable dossier and scoped reviewer attestations, SQLite head fencing, calibration-only effective-oscillator revision; [first handoff implementation](VIRTUAL_TO_REAL_IMPLEMENTATION.md).
+
+- `evolution.world-revisions.v2`: versioned formal-repair usefulness gate, structural tautology/provenance checks and independent algebraic rule generation. See [Anti-Tautology Gate](ANTI_TAUTOLOGY.md).
