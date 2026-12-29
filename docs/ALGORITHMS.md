@@ -37,6 +37,8 @@ from scientific learning methods.
 | Direct ridge forecasting and persistence/median/seasonal comparison | `oracle-fit` |
 | Disjoint model selection, residual quantile and rolling resolved-error calibration | `oracle-evaluate` |
 | Immutable prospective forecast issuance, interval score and later resolution | `oracle-issue`, `oracle-resolve`, `replay-oracle` |
+| Symbolic tree beam search, sparse combinations and complexity-ranked coefficients | `discover-formula`, `replay-formula` |
+| Frozen formula shared-support counterevidence against baselines and shifted inputs | `challenge-formula` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -48,7 +50,7 @@ accuracy, new scientific law or distributed training is claimed.
   inference, irregular time-series alignment, spatial neighborhood consistency,
   calibrated missing-data and sensor-quality analysis.
 - **GENESIS**: contrastive/self-supervised representation learning, clustering,
-  lagged dependency and broader spectral analysis, sparse symbolic regression,
+  lagged dependency, broader spectral analysis, physically constrained symbolic regression,
   graph-based hypothesis candidate generation, multiple-comparison controls,
   independent external replication, multiplicity correction and causal alternatives.
 - **ORACLE**: validated multi-source probabilistic forecasting, independent geographic

@@ -170,6 +170,17 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.symbolic-proposal.v1","terramind.symbolic-challenge.v1"):
+            proposal=value["schema"]=="terramind.symbolic-proposal.v1"
+            desc=value.get("search_trace" if proposal else "rows")
+            refs=value.get("inputs") if proposal else [value.get("proposal")]
+            if (not isinstance(desc,dict) or not isinstance(desc.get("sha256"),str) or not SHA256.fullmatch(desc["sha256"])
+                    or type(desc.get("count")) is not int or not 0<=desc["count"]<=100000
+                    or not isinstance(refs,list) or len(refs)!=(2 if proposal else 1)
+                    or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in refs)
+                    or value.get("algorithm")!=("genesis.symbolic-regression.v1" if proposal else "challenger.symbolic-holdout.v1")):
+                raise IntegrityError("Invalid symbolic research manifest")
+            return
         if value.get("schema") in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1","terramind.oracle-issuance.v1","terramind.oracle-resolution.v1"):
             kind=value["schema"]
             algo={"terramind.oracle-model.v1":"oracle.daily-forecast.v1","terramind.oracle-evaluation.v1":"oracle.historical-evaluation.v1","terramind.oracle-issuance.v1":"oracle.forecast-issuance.v1","terramind.oracle-resolution.v1":"oracle.forecast-resolution.v1"}[kind]
@@ -343,6 +354,9 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.symbolic-proposal.v1","terramind.symbolic-challenge.v1"):
+            yield value["search_trace" if value["schema"]=="terramind.symbolic-proposal.v1" else "rows"]["sha256"]
+            return
         if value["schema"] in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1","terramind.oracle-issuance.v1","terramind.oracle-resolution.v1"):
             if value["schema"] in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1"):
                 yield value["audit" if value["schema"]=="terramind.oracle-model.v1" else "rows"]["sha256"]
@@ -406,6 +420,16 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"] in ("terramind.symbolic-proposal.v1","terramind.symbolic-challenge.v1"):
+            proposal=manifest["schema"]=="terramind.symbolic-proposal.v1"
+            desc=manifest["search_trace" if proposal else "rows"]
+            if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:
+                raise IntegrityError("Symbolic trace count/bound mismatch")
+            for ref in (manifest["inputs"] if proposal else [manifest["proposal"]]):
+                s=self.manifest(ref)
+                if s["schema"] not in (("terramind.daily-series.v1","terramind.snapshot.v1") if proposal else ("terramind.symbolic-proposal.v1",)):
+                    raise IntegrityError("Symbolic input provenance mismatch")
+                self.verify(ref)
         if manifest["schema"] in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1","terramind.oracle-issuance.v1","terramind.oracle-resolution.v1"):
             kind=manifest["schema"]
             if kind in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1"):

@@ -181,6 +181,21 @@ def main(argv=None) -> int:
     resolve=sub.add_parser("oracle-resolve",help="Score past issuance from a later native acquisition")
     resolve.add_argument("issuance");resolve.add_argument("source")
     sub.add_parser("replay-oracle",help="Replay ORACLE artifacts").add_argument("address")
+    symbolic=sub.add_parser("discover-formula",help="Generate empirical mathematical expression trees from observations")
+    symbolic.add_argument("left");symbolic.add_argument("right")
+    for field in ("fit-start","fit-end","selection-end"):
+        symbolic.add_argument("--"+field,required=True)
+    symbolic.add_argument("--left-element");symbolic.add_argument("--right-element")
+    symbolic.add_argument("--max-nodes",type=int,default=7)
+    symbolic.add_argument("--beam",type=int,default=12)
+    symbolic.add_argument("--penalty",type=float,default=0.005)
+    symbolic.add_argument("--minimum",type=int,default=180)
+    sub.add_parser("replay-formula",help="Replay symbolic search").add_argument("address")
+    symcheck=sub.add_parser("challenge-formula",help="Challenge frozen formula on later observations")
+    symcheck.add_argument("proposal");symcheck.add_argument("--end",required=True)
+    symcheck.add_argument("--minimum-improvement",type=float,default=0.05)
+    symcheck.add_argument("--minimum-coverage",type=float,default=0.7)
+    sub.add_parser("replay-formula-challenge",help="Replay formula challenge").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -356,6 +371,19 @@ def main(argv=None) -> int:
             case "replay-oracle":
                 from .oracle import replay_oracle
                 print("Reproduced:",replay_oracle(vault,args.address))
+            case "discover-formula":
+                from .symbolic import generate
+                print(generate(vault,args.left,args.right,args.fit_start,args.fit_end,args.selection_end,args.left_element,
+                               args.right_element,args.max_nodes,args.beam,args.penalty,args.minimum))
+            case "replay-formula":
+                from .symbolic import replay_symbolic
+                print("Reproduced:",replay_symbolic(vault,args.address))
+            case "challenge-formula":
+                from .symbolic import challenge
+                print(challenge(vault,args.proposal,args.end,args.minimum_improvement,args.minimum_coverage))
+            case "replay-formula-challenge":
+                from .symbolic import replay_challenge
+                print("Reproduced:",replay_challenge(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
