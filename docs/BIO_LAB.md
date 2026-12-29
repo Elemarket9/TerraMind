@@ -8,7 +8,7 @@ hazardous biological designs must not be distributed.
 
 ## 1. Objective and evidence boundaries
 
-Study human, animal and environmental health, persistent diseases and health
+Study human, animal, plant, fungal, microbial and ecosystem health, persistent diseases and health
 risks of space settlement through responsibly scoped computational research.
 DREAM explores plausible *protective* explanations, CHALLENGER tries to
 disprove them, ORACLE quantifies uncertainty, EVOLUTION compares revisions
@@ -21,7 +21,7 @@ executing a model. Do not implement unrestricted biological generation.
 Use typed, allowlisted research tasks and independently reviewed model
 registries, not arbitrary code, model-generated protocols or interventions.
 
-The initial lab has three safe, independently testable tracks.
+The initial lab has five safe, independently testable tracks. They are starting coordinates, not limits on scientific inquiry; see the [universal discovery reach contract](DISCOVERY_REACH.md).
 
 ## 2. BIO-01 — population-level resistance and health surveillance
 
@@ -95,7 +95,58 @@ public, aggregate spaceflight physiology data where permitted.
   checks, consequence and uncertainty reporting, validation against independent
   permitted data before real-world interpretation.
 
-## 5. Pre-generation policy and consequential discovery gate
+## 5. BIO-04 — plant intelligence, agriculture and restoration
+
+Plants are a first-class research domain, including wild plants, food crops,
+trees, aquatic vegetation, plant–soil relationships and non-hazardous
+comparative plant physiology. Study growth, germination, photosynthesis,
+seasonal development, drought, heat, flood and salinity tolerance, water and
+nutrient efficiency, soil health, and food yield. Investigate protective
+mechanisms and promising non-invasive restoration or sustainable agriculture
+approaches. Plant-derived therapeutic observations remain hypotheses subject
+to the BIO-02 health evidence and safety rules; never equate a plant extract
+or simulation with an established cure.
+
+- Candidate public observations: [NASA Earthdata](https://search.earthdata.nasa.gov/)
+  for vegetation reflectance and related imagery, [FAOSTAT](https://www.fao.org/faostat/en/)
+  for aggregate crop yields, and suitably licensed [GBIF](https://www.gbif.org/what-is-gbif)
+  records for species occurrence. Respect rights and protect sensitive species
+  locations. Derived indices and official national summaries are not raw
+  instrument measurements. No plant genetic editing, crop pathogen engineering,
+  hazardous biological designs or unsupervised species introductions.
+- Match measurements by space, season and observation scale. Register
+  quality flags, crop/calendar differences, missing observations, sensor
+  changes, soil, rainfall, temperature and land-use confounding. Do not label
+  a correlation as a causal mechanism merely because it predicts.
+- First benchmark: a bounded plant-water/vegetation stress model with
+  independently checked balances, safe irrigation/resource allocation
+  counterfactuals, frozen geographic and temporal holdouts and comparison
+  against seasonal persistence. Protect crop, water and soil resources;
+  report adverse tradeoffs as well as intended benefit.
+- Scope: models and forecasts for research, not instructions for unattended
+  environmental intervention, hazardous chemicals or unverified plant medicine.
+  Field experiments require appropriate qualified review and permissions.
+
+## 6. BIO-05 — ecosystems, biodiversity and the hidden living world
+
+Connect habitats, plant communities, fungi, animals, pollinators, soil and
+non-hazardous microbial ecology; include terrestrial, freshwater, marine,
+polar and extreme-environment systems. Focus on aggregate biodiversity,
+habitat health, ecosystem function, nutrient cycling and resilience; seek
+previously overlooked cross-domain associations. Generate testable
+counterfactual ecosystem restoration and resource proposals rather than
+optimizing harm to living systems.
+
+Preserve original observation provenance, collection effort, spatial scale,
+non-detection, environmental confounding and aggregation uncertainty.
+Compare hypotheses using spatial/temporal holdouts, alternative explanations,
+negative controls and independent data. Test restoration proposals in
+benign models before qualified environmental review. Protect sensitive
+locations and private biological information; do not generate pathogen
+designs, harmful ecological modifications or instructions for releasing
+organisms. No ecosystem intervention is authorized by a model verdict.
+
+## 7. Pre-generation policy and consequential discovery gate
 
 Use defense in depth: classify the task before generation, validate the typed
 proposal before computation and screen evidence before any release. Unknown,
@@ -148,7 +199,7 @@ operational data and personal medical information. Follow
 [WHO responsible life-sciences guidance](https://www.who.int/publications/i/item/9789240056107)
 and the project's [Virtual-to-Real specification](VIRTUAL_TO_REAL.md).
 
-## 6. Separate implementation PRs and acceptance
+## 8. Separate implementation PRs and acceptance
 
 1. BIO-00: typed scope registry, policy checks at generation/computation/export,
    redacted rejection record, review state machine, adversarial regression.
@@ -159,7 +210,9 @@ and the project's [Virtual-to-Real specification](VIRTUAL_TO_REAL.md).
    challenger, complete benign failure archive. No real sequence or molecular
    design.
 4. BIO-03: bounded settler-health model and protective sensitivity analysis.
-5. Consequence dossier: signed local review/transfer policy, role separation,
+5. BIO-04: plant-water/vegetation stress, agriculture and restoration evidence.
+6. BIO-05: biodiversity and ecosystem pattern research, with bias and ecological impact checks.
+7. Consequence dossier: signed local review/transfer policy, role separation,
    revocation, privacy-safe peer replay and disclosure controls.
 
 Test every entry point, malformed schemas, tampering, policy bypass attempts,
