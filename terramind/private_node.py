@@ -28,7 +28,7 @@ invention-generate invention-screen invention-confirm invention-replay
 invention-adapt water-generate water-screen water-confirm water-replay
 plant-generate plant-screen plant-confirm plant-replay mineral-atlas ocean-summarize ocean-replay world-capabilities
 world-create world-generate world-challenge world-replay world-evolve-plan
-research-plan research-run research-status research-replay cycle-plan cycle-status cycle-replay ocean-decode online-plan online-status online-replay
+research-plan research-run research-status research-replay cycle-plan cycle-status cycle-replay biodiversity-decode biodiversity-replay bio-ingest bio-decode bio-plan bio-fit bio-challenge bio-replay bio-status ocean-decode online-plan online-status online-replay
 world-evolve-run world-evolve-assess world-evolution-replay world-repair-audit
 transfer-policy transfer-dossier transfer-event transfer-import-event
 transfer-register transfer-status transfer-untrust transfer-feedback transfer-replay

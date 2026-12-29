@@ -33,10 +33,11 @@ CROSSREF="https://api.crossref.org/works"
 DATACITE="https://api.datacite.org/dois"
 PROVIDERS=("crossref","datacite")
 MAX_ROWS=10
-MAX_JOBS=32
+MAX_JOBS=64
 MAX_BYTES=2*1024*1024
 MAX_RETRY_AFTER=999_999_999
-# Immutable v1 topic catalogue. Add a versioned schema for changes.
+# Append-only v1 topic catalogue. Never change existing topic strings;
+# altering an existing request requires a new schema version.
 TOPICS={
     "PHYSICS":"harmonic oscillator numerical integrator energy conservation",
     "COUNTERFACTUAL_EARTH":"Earth energy balance climate model observations",
@@ -53,6 +54,14 @@ TOPICS={
     "QUANTUM_MECHANICS":"two level quantum unitary evolution experimental data",
     "COSMOLOGY":"cosmological expansion distance redshift observations",
     "MARINE_ECOSYSTEMS":"marine nutrient cycling ecosystem observations",
+    "CELL_BIOLOGY":"cell turnover homeostasis microscopy observational studies",
+    "GENETICS":"neutral population genetics allele frequency survey",
+    "MICROBIOLOGY":"environmental microbiome community composition diversity survey",
+    "BIOCHEMISTRY":"biochemical equilibrium binding thermodynamics educational models",
+    "SYSTEMS_BIOLOGY":"biological network dynamics systems modeling review",
+    "ASTROBIOLOGY":"planetary habitability stellar irradiation observations",
+    "BIODIVERSITY":"biodiversity occurrence monitoring ecological sampling datasets",
+    "DEVELOPMENTAL_BIOLOGY":"developmental lineage tree microscopy observational datasets",
 }
 DOI=re.compile(r"10\.[0-9]{4,9}/[^\s\x00-\x1f\x7f]{1,220}",re.I)
 
@@ -283,14 +292,18 @@ def fetch(job,timeout,limit):
     # discovered URL; no redirects and no credentials or arbitrary headers.
     url=job["url"]
     endpoints={"crossref":CROSSREF,"datacite":DATACITE,
-               "coops":"https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"}
+               "coops":"https://api.tidesandcurrents.noaa.gov/api/prod/datagetter",
+               "gbif":"https://api.gbif.org/v1/occurrence/search"}
     require(job.get("provider") in endpoints,"Unapproved online provider")
     allowed,actual=urlsplit(endpoints[job["provider"]]),urlsplit(url)
     require(actual.scheme=="https" and actual.netloc==allowed.netloc and
             actual.path==allowed.path and not actual.fragment and actual.query,
             "Unapproved online endpoint")
+    if job["provider"]=="gbif":
+        from .biodiversity_records import request_year
+        request_year(url)
     context=ssl.create_default_context()
-    request=Request(url,headers={"User-Agent":"TerraMind/1.0 public scientific metadata research",
+    request=Request(url,headers={"User-Agent":"TerraMind/1.0 (https://github.com/Elemarket9/TerraMind)",
                                  "Accept":"application/json","Accept-Encoding":"identity"})
     started=time.monotonic()
     try:

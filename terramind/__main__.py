@@ -329,6 +329,24 @@ def main(argv=None, *, private=False) -> int:
     run_cycle.add_argument("--byte-limit",type=int,default=2*1024*1024)
     sub.add_parser("cycle-status",help="Retrieve checkpoint and DOI candidate catalogue").add_argument("address")
     sub.add_parser("cycle-replay",help="Replay both lanes without internet").add_argument("address")
+    for command in ("bio-fetch","bio-run"):
+        bio_cmd=sub.add_parser(command,help="Acquire approved public biological morphology data")
+        bio_cmd.add_argument("dataset",choices=("iris","penguins"))
+        bio_cmd.add_argument("--timeout",type=int,default=20)
+    bio_ingest=sub.add_parser("bio-ingest",help="Ingest an authorized local morphology CSV")
+    bio_ingest.add_argument("dataset",choices=("iris","penguins"))
+    bio_ingest.add_argument("file",type=Path)
+    bio_decode=sub.add_parser("bio-decode",help="Decode archived morphology acquisition")
+    bio_decode.add_argument("dataset",choices=("iris","penguins"))
+    bio_decode.add_argument("address")
+    sub.add_parser("bio-status",help="Inspect provenance, missingness and held-out metrics").add_argument("address")
+    for command in ("bio-plan","bio-fit","bio-challenge","bio-replay"):
+        sub.add_parser(command).add_argument("address")
+    biodiversity=sub.add_parser("biodiversity-count",help="Retrieve aggregate GBIF indexed occurrence count")
+    biodiversity.add_argument("year",type=int)
+    biodiversity.add_argument("--timeout",type=int,default=20)
+    sub.add_parser("biodiversity-decode",help="Decode archived aggregate GBIF response").add_argument("address")
+    sub.add_parser("biodiversity-replay",help="Replay archived aggregate count offline").add_argument("address")
     world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
     world_create.add_argument("file",type=Path)
     world_gen=sub.add_parser("world-generate",help="Generate a frozen, typed world campaign")
@@ -681,6 +699,33 @@ def main(argv=None, *, private=False) -> int:
                 print(confirm(vault,args.address))
             case "plant-replay":
                 from .plant import replay
+                print("Reproduced:",replay(vault,args.address))
+            case "bio-fetch" | "bio-run":
+                from . import bio_lab
+                action=bio_lab.acquire if args.command=="bio-fetch" else bio_lab.run
+                print(action(vault,args.dataset,args.timeout))
+            case "bio-ingest":
+                from .bio_lab import ingest
+                print(ingest(vault,args.dataset,args.file))
+            case "bio-decode":
+                from .bio_lab import decode
+                print(decode(vault,args.dataset,args.address))
+            case "bio-status":
+                from .bio_lab import status
+                print(json.dumps(status(vault,args.address),indent=2,ensure_ascii=False))
+            case "bio-plan" | "bio-fit" | "bio-challenge" | "bio-replay":
+                from . import bio_lab
+                action={"bio-plan":bio_lab.plan,"bio-fit":bio_lab.fit,
+                        "bio-challenge":bio_lab.challenge,"bio-replay":bio_lab.replay}[args.command]
+                print(action(vault,args.address))
+            case "biodiversity-count":
+                from .biodiversity_records import acquire
+                print(acquire(vault,args.year,args.timeout))
+            case "biodiversity-decode":
+                from .biodiversity_records import decode
+                print(decode(vault,args.address))
+            case "biodiversity-replay":
+                from .biodiversity_records import replay
                 print("Reproduced:",replay(vault,args.address))
             case "cycle-plan":
                 from .research_cycle import freeze

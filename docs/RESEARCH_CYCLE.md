@@ -19,15 +19,15 @@ umask 077
 VAULT="$HOME/.terramind-research"
 PLAN=$(python -m terramind --vault "$VAULT" cycle-plan --rows 3)
 python -m terramind --vault "$VAULT" cycle-run "$PLAN" \
-  --local-limit 15 --online-limit 30
+  --local-limit 23 --online-limit 46
 python -m terramind --vault "$VAULT" cycle-status "$PLAN"
 ```
 
-The default plan selects all registered models (15) and 30 metadata jobs.
+The default plan selects all registered models (23) and 46 metadata jobs.
 To process fewer models, use `--models` with model IDs from
 `python -m terramind world-capabilities`. `--seeds`, `--providers`,
 `--rows` and `--ocean-station STATION START END` freeze the other
-parameters. At most 24 local campaigns and 32 online jobs per plan.
+parameters. At most 24 local campaigns and 64 online jobs per plan.
 
 Each lane yields an immutable checkpoint after each completed campaign or
 request. The cycle persists a combined checkpoint pointer in SQLite
