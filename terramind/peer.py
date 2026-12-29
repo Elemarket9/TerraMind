@@ -134,6 +134,8 @@ def manifest_dependencies(m):
 
 
 def policy_check(m,noncommercial=False):
+    if m["schema"].startswith("terramind.online-research-") or (m["schema"]=="terramind.acquisition.v1" and m.get("provider") in ("CROSSREF","DATACITE")):
+        raise ValueError("Online research metadata is local-only pending reviewed source-rights workflow")
     # Human attestations, trust policies and derived feedback may be private.
     # Only unbound, model-only research dossiers are shareable in this version.
     if m["schema"].startswith("terramind.transfer-") and not (

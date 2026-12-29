@@ -132,6 +132,10 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if isinstance(value.get("schema"),str) and value["schema"].startswith("terramind.online-research-"):
+            from .online_research import validate
+            validate(value)
+            return
         if value.get("schema") == "terramind.ocean-water-level.v1":
             from .ocean_observations import validate
             validate(value)
@@ -407,6 +411,8 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value["schema"].startswith("terramind.online-research-"):
+            return
         if value["schema"] == "terramind.ocean-water-level.v1":
             yield value["rows"]["sha256"]
             return
@@ -484,6 +490,10 @@ class Vault:
             if (manifest["schema"] == "terramind.acquisition.v1"
                     and size != manifest["byte_size"]):
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"].startswith("terramind.online-research-"):
+            from .online_research import verify_links
+            verify_links(self,manifest)
+            return manifest
         if manifest["schema"] == "terramind.ocean-water-level.v1":
             from .ocean_observations import verify_links
             verify_links(self,manifest)
