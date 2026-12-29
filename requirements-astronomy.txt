@@ -1,0 +1,5 @@
+# Optional astronomical photometry and periodic discovery.
+numpy==2.3.5
+astropy==7.2.0
+pyerfa==2.0.1.5
+astropy-iers-data==0.2026.12.28.0.32.20

@@ -29,6 +29,9 @@ from scientific learning methods.
 | Solar optical and radio daily source quality selection | `decode-solar`, `replay-solar` |
 | Fixed hypothesis protocol, independent source replay and common support | `register-challenge`, `challenge` |
 | Consecutive-day differencing, fixed shifted-date controls, yearly consistency and evidence verdict | `challenge`, `replay-challenge` |
+| Native Kepler FITS source integrity and quality-aware photometry | `decode-kepler` |
+| Coarse-to-fine box least squares with distinct peak search | `discover-dimming`, `replay-dimming` |
+| Frozen ephemeris holdout, local robust depth, phase controls, coverage and odd/even check | `challenge-dimming` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -40,7 +43,7 @@ accuracy, new scientific law or distributed training is claimed.
   inference, irregular time-series alignment, spatial neighborhood consistency,
   calibrated missing-data and sensor-quality analysis.
 - **GENESIS**: contrastive/self-supervised representation learning, clustering,
-  lagged dependency and spectral analysis, sparse symbolic regression,
+  lagged dependency and broader spectral analysis, sparse symbolic regression,
   graph-based hypothesis candidate generation, multiple-comparison controls,
   independent external replication, multiplicity correction and causal alternatives.
 - **ORACLE**: persistence and climatology baselines, probabilistic forecasts,

@@ -170,6 +170,26 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.kepler.v1","terramind.dimming-hypothesis.v1","terramind.dimming-challenge.v1"):
+            kind=value["schema"]
+            descriptor=value.get({"terramind.kepler.v1":"rows","terramind.dimming-hypothesis.v1":"periodogram","terramind.dimming-challenge.v1":"events"}[kind])
+            if kind=="terramind.dimming-challenge.v1":
+                holdouts=value.get("holdouts")
+                if not isinstance(holdouts,list) or not 1<=len(holdouts)<=8:
+                    raise IntegrityError("Invalid astronomical holdouts")
+                refs=[value.get("hypothesis"),*holdouts]
+            else:
+                refs=[value.get("source_acquisition" if kind=="terramind.kepler.v1" else "training")]
+                if kind=="terramind.kepler.v1" and value.get("mirror_acquisition") is not None:
+                    refs.append(value["mirror_acquisition"])
+            if (not isinstance(descriptor,dict) or not isinstance(descriptor.get("sha256"),str)
+                    or not SHA256.fullmatch(descriptor["sha256"]) or type(descriptor.get("count")) is not int
+                    or not 0<=descriptor["count"]<=100000
+                    or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in refs)
+                    or len(set(refs))!=len(refs)
+                    or value.get("algorithm")!={"terramind.kepler.v1":"barsack.kepler-lightcurve.v1","terramind.dimming-hypothesis.v1":"genesis.periodic-dimming.v1","terramind.dimming-challenge.v1":"challenger.frozen-ephemeris.v1"}[kind]):
+                raise IntegrityError("Invalid astronomy manifest")
+            return
         if value.get("schema") == "terramind.challenge-plan.v1":
             from .challenger import validate_plan
             validate_plan(value)
@@ -295,6 +315,9 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.kepler.v1","terramind.dimming-hypothesis.v1","terramind.dimming-challenge.v1"):
+            yield value[{"terramind.kepler.v1":"rows","terramind.dimming-hypothesis.v1":"periodogram","terramind.dimming-challenge.v1":"events"}[value["schema"]]]["sha256"]
+            return
         if value["schema"]=="terramind.challenge-plan.v1":
             return
         if value["schema"] in ("terramind.daily-series.v1","terramind.challenge-report.v1"):
@@ -348,6 +371,21 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"] in ("terramind.kepler.v1","terramind.dimming-hypothesis.v1","terramind.dimming-challenge.v1"):
+            kind=manifest["schema"]
+            desc=manifest[{"terramind.kepler.v1":"rows","terramind.dimming-hypothesis.v1":"periodogram","terramind.dimming-challenge.v1":"events"}[kind]]
+            if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:
+                raise IntegrityError("Astronomy artifact count or bound mismatch")
+            refs=([(manifest["source_acquisition"],"terramind.acquisition.v1")] if kind=="terramind.kepler.v1" else
+                  [(manifest["training"],"terramind.kepler.v1")] if kind=="terramind.dimming-hypothesis.v1" else
+                  [(manifest["hypothesis"],"terramind.dimming-hypothesis.v1"),*[(ref,"terramind.kepler.v1") for ref in manifest["holdouts"]]])
+            if kind=="terramind.kepler.v1" and manifest.get("mirror_acquisition") is not None:
+                refs.append((manifest["mirror_acquisition"],"terramind.acquisition.v1"))
+            for ref,expected in refs:
+                source=self.manifest(ref)
+                if source["schema"]!=expected or (expected=="terramind.acquisition.v1" and source["provider"]!="NASA-MAST-KEPLER"):
+                    raise IntegrityError("Astronomy input schema/provenance mismatch")
+                self.verify(ref)
         if manifest["schema"] in ("terramind.daily-series.v1","terramind.challenge-report.v1"):
             daily=manifest["schema"]=="terramind.daily-series.v1"
             rows=manifest["rows" if daily else "support_rows"]
