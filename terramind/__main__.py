@@ -286,6 +286,13 @@ def main(argv=None) -> int:
     world_gen.add_argument("model");world_gen.add_argument("--seed",type=int,default=0)
     for command in ("world-challenge","world-replay"):
         sub.add_parser(command).add_argument("address")
+    ep=sub.add_parser("world-evolve-plan",help="Freeze failure-driven revisions and model-relative predictions")
+    ep.add_argument("report");ep.add_argument("--seed",type=int,default=0)
+    er=sub.add_parser("world-evolve-run",help="Run sequential bounded world evolution")
+    er.add_argument("report");er.add_argument("--seed",type=int,default=0)
+    er.add_argument("--generations",type=int,default=1)
+    for command in ("world-evolve-assess","world-evolution-replay"):
+        sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -599,6 +606,18 @@ def main(argv=None) -> int:
             case "world-replay":
                 from .worlds import replay as world_replay
                 print("Reproduced:",world_replay(vault,args.address))
+            case "world-evolve-plan":
+                from .world_evolution import plan as evolve_plan
+                print(evolve_plan(vault,args.report,args.seed))
+            case "world-evolve-assess":
+                from .world_evolution import assess as evolve_assess
+                print(evolve_assess(vault,args.address))
+            case "world-evolve-run":
+                from .world_evolution import run as evolve_run
+                print(evolve_run(vault,args.report,args.generations,args.seed))
+            case "world-evolution-replay":
+                from .world_evolution import replay as evolve_replay
+                print("Reproduced:",evolve_replay(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

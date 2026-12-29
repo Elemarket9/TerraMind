@@ -47,6 +47,10 @@ def definition(name,parameters,protocol,claim,created_at,seed=0,parent=None):
 
 def validate(m):
     kind=m.get("schema")
+    if isinstance(kind,str) and (kind.startswith("terramind.world-evolution-") or kind=="terramind.world-prediction.v1"):
+        from .world_evolution import validate as evolution_validate
+        evolution_validate(m)
+        return
     require(isinstance(kind,str) and kind in SCHEMAS,"Unknown world manifest")
     if kind==WORLD:
         require(keys(m,"schema model domain lane evidence_kind created_at seed parent parameters protocol claim"),
@@ -88,6 +92,9 @@ def validate(m):
 
 def manifest_refs(m):
     k=m["schema"]
+    if k.startswith("terramind.world-evolution-") or k=="terramind.world-prediction.v1":
+        from .world_evolution import manifest_refs as evolution_refs
+        return evolution_refs(m)
     if k==WORLD:return [m["parent"]] if m["parent"] else []
     if k==CAMPAIGN:return m["worlds"]
     if k==REPORT:return [m["world"]]
@@ -100,6 +107,10 @@ def blob_refs(m):
 
 def verify_links(vault,m):
     k=m["schema"]
+    if k.startswith("terramind.world-evolution-") or k=="terramind.world-prediction.v1":
+        from .world_evolution import verify_links as evolution_links
+        evolution_links(vault,m)
+        return
     if k==WORLD:
         root=m;seen=set()
         while root["parent"]:
@@ -184,6 +195,9 @@ def challenge(vault,root):
 
 def replay(vault,address_):
     m=vault.verify(address_)
+    if m["schema"].startswith("terramind.world-evolution-"):
+        from .world_evolution import replay as evolution_replay
+        return evolution_replay(vault,address_)
     if m["schema"]==REPORT:
         require(compute_report(vault,m["world"])==m,"World report does not reproduce")
     elif m["schema"]==SUMMARY:
