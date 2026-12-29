@@ -49,6 +49,7 @@ SEED_INVARIANT_MODULES = {
     "cosmology_world",
     "marine_ecosystem_world",
     "biology_worlds",
+    "preclinical_world",
 }
 SCOPE = (
     "Local formal or simulation research; counterexample-guided revisions "
