@@ -78,6 +78,9 @@ def load_key(path):
 def manifest_dependencies(m):
     """Explicit dependency schema; unknown formats fail closed."""
     s=m["schema"]
+    if s.startswith("terramind.invention-"):
+        from .invention import manifest_refs
+        return sorted(set(manifest_refs(m)))
     fields={
         "terramind.snapshot.v1":(),
         "terramind.acquisition.v1":(),
@@ -391,6 +394,9 @@ def replay_peer(vault,address):
         from .symbolic import replay_challenge as replay
     elif kind=="terramind.evolution-assessment.v1":
         from .evolution import replay_assessment as replay
+    elif kind in ("terramind.invention-screen.v1","terramind.invention-confirmation.v1",
+                  "terramind.invention-assessment.v1","terramind.invention-research-adapter.v1"):
+        from .invention import replay
     else:
         raise ValueError("This peer root is integrity-verified but requires separate trusted native scientific replay")
     return replay(vault,address)
