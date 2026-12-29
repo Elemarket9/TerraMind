@@ -74,3 +74,32 @@ Live evidence (NOAA, with no simulated data):
 The live verification qualifies that NOAA transfer only. It does not certify
 every provider's Range behavior, native Windows operation, real SDR hardware,
 NASA/Copernicus credentials, or full distributed learning.
+
+## Parallel queue, catalog discovery and exploratory anomaly memory (2026-12-29)
+
+46 tests pass, including durable same-host concurrency, throttle fencing,
+authority-bound bearer credentials with local test tokens, bounded catalog
+pagination and deduplication, catalog replay, and past-only rolling anomaly
+analysis. No generated fixture is treated as a real observation.
+
+Live evidence:
+
+- Parallel queue: Tokyo and Rio station files started at the same UTC second;
+  both verified against the earlier byte hashes (944,190 and 140,940 bytes).
+- NASA CMR MOD021KM returned 5 real granules across 3 archived pages
+  in the specified bounded window. Catalog manifest
+  `55c0005340ea71c06a8cc80a5b6dec35b3a1999069208c5bec3b936cffea37d0`.
+- Copernicus SENTINEL-2 returned 5 real catalog products across 3 pages.
+  Catalog manifest `17856da8b3bec8ea5e200deceb28e9baf8e66d0d2648b815568e38c7d3e54f09`.
+  Both indexes replay from the archived original metadata pages.
+- Nairobi's real GHCN snapshot (40,194 element records) yielded 13,909 evaluated
+  eligible measurements, 60 without sufficient prior history, and 1,425
+  exploratory candidate deviations with rolling window 90, min history 20 and
+  threshold 4. Analysis manifest
+  `3f61f4009dd3ce7dbbb7f6d9072531eb84d507784d8597ed4b7b7a038c9bab08`
+  verified and replayed identically. These are not 1,425 discoveries:
+  seasonality, data quality, zero-heavy precipitation and repeated tests can
+  explain candidate deviations.
+
+NASA and CDSE live catalog queries succeeded. Account-authorized satellite
+payload downloads and real optical/radar decoders have not yet been certified.

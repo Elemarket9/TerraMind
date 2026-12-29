@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,8 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <deque>
+#include <set>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -104,7 +107,8 @@ static U64 positive(const std::string& s) {
 struct Options {
     fs::path root = ".terramind-vault";
     U64 quota = 10ull * 1024 * 1024 * 1024, max_bytes = 128ull * 1024 * 1024;
-    int parallel = 4;
+    int parallel = 4, per_host = 2;
+    bool batch_stdin = false;
     std::string provider, version, format, rights, level, expected, ca, resume_id;
     std::vector<std::pair<bool, std::string>> inputs;
 };
@@ -114,7 +118,7 @@ struct CurlGlobal {
     ~CurlGlobal() { curl_global_cleanup(); }
 };
 struct UrlDeleter { void operator()(CURLU* p) const { curl_url_cleanup(p); } };
-static void check_url(const std::string& value) {
+static std::string check_url(const std::string& value) {
     std::unique_ptr<CURLU, UrlDeleter> url(curl_url());
     if (!url || curl_url_set(url.get(), CURLUPART_URL, value.c_str(), 0) != CURLUE_OK)
         throw std::runtime_error("Malformed URL");
@@ -130,6 +134,12 @@ static void check_url(const std::string& value) {
             throw std::runtime_error("Credentials and fragments not allowed in acquisition URLs");
         }
     }
+    char* raw_host=nullptr;
+    if(curl_url_get(url.get(),CURLUPART_HOST,&raw_host,0)!=CURLUE_OK)
+        throw std::runtime_error("URL host required");
+    std::string host(raw_host);curl_free(raw_host);
+    for(char& c:host) if(c>='A'&&c<='Z') c+='a'-'A';
+    return host;
 }
 
 class Vault {
@@ -359,7 +369,7 @@ static ResumeCheckpoint load_resume(Vault& vault,const Options& cfg,const std::s
 struct Transfer {
     const Options& cfg;
     Vault& vault;
-    std::string source, origin, started, id, error, etag, last_modified, content_type, content_range;
+    std::string source, origin, started, id, error, etag, last_modified, content_type, content_range, retry_after;
     U64 content_length=0, resumed_from=0;
     bool validated=false, retry_full=false, invalid_resume=false;
     ResumeCheckpoint* checkpoint=nullptr;
@@ -458,7 +468,7 @@ static size_t header(char* ptr, size_t size, size_t n, void* data) noexcept {
         std::string s(ptr, bytes);
         if (s.starts_with("HTTP/")) {
             t.etag.clear(); t.last_modified.clear(); t.content_type.clear();
-            t.content_range.clear(); t.content_length=0;
+            t.content_range.clear(); t.retry_after.clear(); t.content_length=0;
         }
         auto colon = s.find(':');
         if (colon != std::string::npos) {
@@ -475,6 +485,7 @@ static size_t header(char* ptr, size_t size, size_t n, void* data) noexcept {
             }
             else if (key == "last-modified") t.last_modified = value;
             else if (key == "content-type") t.content_type = value;
+            else if (key == "retry-after") t.retry_after = value;
             else if (key == "content-encoding" && !value.empty() && value != "identity") {
                 t.error = "Non-identity content encoding rejected"; return 0;
             } else if (key == "content-range") {
@@ -494,6 +505,47 @@ static size_t header(char* ptr, size_t size, size_t n, void* data) noexcept {
 
 static void curl_check(CURLcode r) { if (r != CURLE_OK) throw std::runtime_error(curl_easy_strerror(r)); }
 static void multi_check(CURLMcode r) { if (r != CURLM_OK) throw std::runtime_error(curl_multi_strerror(r)); }
+// Credentials are injected locally through environment variables, never queued,
+// written into URLs, printed, or forwarded to a redirected origin.
+static std::string request_authority(const std::string& url) {
+    std::string host=check_url(url);
+    std::unique_ptr<CURLU,UrlDeleter> parsed(curl_url());
+    if(!parsed||curl_url_set(parsed.get(),CURLUPART_URL,url.c_str(),0)!=CURLUE_OK)
+        throw std::runtime_error("Invalid URL authority");
+    char* port=nullptr;
+    if(curl_url_get(parsed.get(),CURLUPART_PORT,&port,0)==CURLUE_OK) {
+        std::string p(port);curl_free(port);
+        if(p!="443") host+=":"+p;
+    }
+    return host;
+}
+static void append_header(Transfer& t,const std::string& value) {
+    auto* updated=curl_slist_append(t.request_headers,value.c_str());
+    if(!updated) throw std::runtime_error("Cannot allocate request header");
+    t.request_headers=updated;
+}
+static void apply_source_auth(Transfer& t) {
+    const auto authority=request_authority(t.source);
+    const char* token=nullptr;
+    if(t.cfg.provider=="Copernicus-CDSE"&&authority=="download.dataspace.copernicus.eu") {
+        token=std::getenv("TERRAMIND_CDSE_TOKEN");
+        if(!token||!*token) throw std::runtime_error("CDSE product download requires TERRAMIND_CDSE_TOKEN");
+    } else if(t.cfg.provider=="NASA-CMR") {
+        const char* configured=std::getenv("TERRAMIND_NASA_TOKEN_HOST");
+        const char* value=std::getenv("TERRAMIND_NASA_TOKEN");
+        if(value&&*value&&(!configured||!*configured))
+            throw std::runtime_error("NASA bearer token needs an exact TERRAMIND_NASA_TOKEN_HOST");
+        if(configured&&authority==configured) token=value;
+    }
+    if(token&&*token) {
+        std::string secret(token);
+        if(secret.size()>8192||!std::all_of(secret.begin(),secret.end(),[](unsigned char c){
+            return c>=0x21&&c<=0x7e;
+        })) throw std::runtime_error("Invalid bearer token format");
+        append_header(t,"Authorization: Bearer "+secret);
+    }
+}
+
 static void set_up(Transfer& t) {
     check_url(t.source);
     t.easy = curl_easy_init();
@@ -516,10 +568,10 @@ static void set_up(Transfer& t) {
         t.range=std::to_string(t.resumed_from)+"-";
         SET(CURLOPT_RANGE,t.range.c_str());
         const auto condition="If-Range: "+t.checkpoint->etag;
-        t.request_headers=curl_slist_append(nullptr,condition.c_str());
-        if(!t.request_headers) throw std::runtime_error("Cannot allocate If-Range header");
-        SET(CURLOPT_HTTPHEADER,t.request_headers);
+        append_header(t,condition);
     }
+    apply_source_auth(t);
+    if(t.request_headers) SET(CURLOPT_HTTPHEADER,t.request_headers);
 #undef SET
 }
 
@@ -564,6 +616,161 @@ static int acquire_resumable(const Options& cfg,Vault& vault) {
             "Invalid range response; checkpoint discarded" : finish_error);
     }
     throw std::runtime_error("Server did not provide a complete acquisition");
+}
+
+
+// The durable control plane supplies one immutable request per line. All payload
+// writes share the same native Vault/quota and the same libcurl multi event loop.
+// ASCII TSV is bounded and unambiguous; secrets are never passed in this format.
+struct BatchJob {
+    Options cfg;
+    std::string host;
+    ResumeCheckpoint cp;
+    std::unique_ptr<Transfer> transfer;
+    unsigned restarts=0;
+};
+
+static bool valid_job_id(const std::string& id) {
+    return id.size()==32 && std::all_of(id.begin(),id.end(),[](char c){
+        return (c>='0'&&c<='9')||(c>='a'&&c<='f');});
+}
+
+static std::vector<std::unique_ptr<BatchJob>> read_batch(const Options& common) {
+    std::vector<std::unique_ptr<BatchJob>> result;
+    std::set<std::string> ids;
+    for (std::string line;std::getline(std::cin,line);) {
+        if(line.size()>24000 || result.size()>=1000)
+            throw std::runtime_error("Batch request limit exceeded");
+        std::vector<std::string> fields;
+        size_t start=0;
+        while(true) {
+            auto end=line.find('\t',start);
+            fields.push_back(line.substr(start,end==std::string::npos?end:end-start));
+            if(end==std::string::npos) break;
+            start=end+1;
+        }
+        if(fields.size()!=9 || !valid_job_id(fields[0]) || !ids.insert(fields[0]).second)
+            throw std::runtime_error("Invalid or duplicate batch job ID");
+        auto item=std::make_unique<BatchJob>();
+        item->cfg=common;
+        auto& cfg=item->cfg;
+        cfg.resume_id=fields[0];cfg.inputs={{true,fields[1]}};cfg.provider=fields[2];
+        cfg.version=fields[3];cfg.format=fields[4];cfg.rights=fields[5];cfg.level=fields[6];
+        cfg.max_bytes=positive(fields[7]);cfg.expected=fields[8];
+        if(fields[1].size()>8192) throw std::runtime_error("Batch URL too long");
+        for(size_t i=1;i<=6;++i) {
+            if(fields[i].empty() || (i>1&&fields[i].size()>2048))
+                throw std::runtime_error("Invalid batch metadata");
+            quote(fields[i]);
+        }
+        if(!cfg.expected.empty()&&(!terramind::is_valid_sha256_hex(cfg.expected)||
+            terramind::to_lower_hex(cfg.expected)!=cfg.expected))
+            throw std::runtime_error("Invalid batch checksum");
+        item->host=check_url(fields[1]);
+        result.push_back(std::move(item));
+    }
+    if(std::cin.bad()) throw std::runtime_error("Batch input read failed");
+    return result;
+}
+
+static std::string safe_message(std::string value) {
+    if(value.size()>4096) value.resize(4096);
+    for(char& c:value) if(static_cast<unsigned char>(c)<0x20||static_cast<unsigned char>(c)>0x7e) c=' ';
+    return value;
+}
+
+static int acquire_batch(const Options& cfg) {
+    auto jobs=read_batch(cfg);
+    Vault vault(cfg);
+    struct MultiDeleter { void operator()(CURLM* m) const { curl_multi_cleanup(m); } };
+    std::unique_ptr<CURLM,MultiDeleter> multi(curl_multi_init());
+    if(!multi) throw std::runtime_error("curl multi init");
+    multi_check(curl_multi_setopt(multi.get(),CURLMOPT_MAX_TOTAL_CONNECTIONS,long(cfg.parallel)));
+    multi_check(curl_multi_setopt(multi.get(),CURLMOPT_MAX_HOST_CONNECTIONS,long(cfg.per_host)));
+    std::deque<BatchJob*> pending;
+    for(auto& job:jobs) pending.push_back(job.get());
+    std::map<CURL*,BatchJob*> active;
+    std::map<std::string,int> host_active;
+    std::map<std::string,std::string> blocked;
+    bool failed=false;
+    auto fail=[&](BatchJob& job,const std::string& reason) {
+        failed=true;
+        std::cout<<job.cfg.resume_id<<"\tfailed\t"<<safe_message(reason)<<std::endl;
+    };
+    try {
+        while(!pending.empty()||!active.empty()) {
+            // Work-conserving round-robin: one busy host cannot starve other hosts.
+            size_t candidates=pending.size();
+            while(candidates-- && !pending.empty() && active.size()<size_t(cfg.parallel)) {
+                auto* job=pending.front();pending.pop_front();
+                if(blocked.contains(job->host)) {fail(*job,blocked[job->host]);continue;}
+                if(host_active[job->host]>=cfg.per_host) {pending.push_back(job);continue;}
+                try {
+                    job->cp=load_resume(vault,job->cfg,job->cfg.inputs.front().second);
+                    job->transfer=std::make_unique<Transfer>(job->cfg,vault,job->cfg.inputs.front().second,"https",&job->cp);
+                    set_up(*job->transfer);
+                    auto* easy=job->transfer->easy;
+                    multi_check(curl_multi_add_handle(multi.get(),easy));
+                    active.emplace(easy,job);host_active[job->host]++;
+                } catch(const std::exception& error) {
+                    job->transfer.reset();fail(*job,error.what());
+                }
+            }
+            int running=0;
+            multi_check(curl_multi_perform(multi.get(),&running));
+            int left=0;
+            while(auto* msg=curl_multi_info_read(multi.get(),&left)) {
+                if(msg->msg!=CURLMSG_DONE) continue;
+                auto it=active.find(msg->easy_handle);
+                if(it==active.end()) throw std::runtime_error("Unknown transfer");
+                auto* job=it->second;
+                auto& t=*job->transfer;
+                long status=0;curl_easy_getinfo(t.easy,CURLINFO_RESPONSE_CODE,&status);
+                auto result=msg->data.result;
+                multi_check(curl_multi_remove_handle(multi.get(),t.easy));
+                active.erase(it);host_active[job->host]--;
+                if(status==429||status==503) {
+                    blocked[job->host]="Source throttled (HTTP "+std::to_string(status)+
+                        "); respect Retry-After "+t.retry_after+" before retrying";
+                }
+                bool fallback=t.retry_full||(t.resumed_from&&(status==200||status==416));
+                bool discard=t.invalid_resume||fallback;
+                std::string error=t.error.empty()?"HTTP "+std::to_string(status)+" / "+curl_easy_strerror(result):t.error;
+                std::string address;
+                try {
+                    if(result==CURLE_OK&&t.validated&&(status==200||status==206)&&t.error.empty()) {
+                        address=t.finish();
+                        vault.remove_counted(vault.resume_path(job->cfg.resume_id,".meta"));
+                    } else if(!discard&&t.validated&&t.error.empty()) {
+                        t.save_checkpoint(true);
+                    }
+                } catch(const std::exception& e) {
+                    error=e.what();discard=true;fallback=false;
+                }
+                if(discard) t.raw.preserve(true);
+                job->transfer.reset();
+                if(discard) {
+                    try {discard_resume(vault,job->cfg.resume_id);}
+                    catch(const std::exception& e) {fail(*job,e.what());continue;}
+                }
+                if(!address.empty()) {
+                    std::cout<<job->cfg.resume_id<<"\tcompleted\t"<<address<<std::endl;
+                } else if(fallback&&job->restarts++==0) {
+                    pending.push_front(job);
+                } else {
+                    if(blocked.contains(job->host)) error=blocked[job->host];
+                    fail(*job,error);
+                }
+            }
+            if(!active.empty()) multi_check(curl_multi_poll(multi.get(),nullptr,0,1000,nullptr));
+        }
+    } catch(...) {
+        for(auto& [easy,job]:active) {
+            curl_multi_remove_handle(multi.get(),easy);job->transfer.reset();
+        }
+        throw;
+    }
+    return failed?1:0;
 }
 
 static int acquire(const Options& cfg) {
@@ -642,12 +849,14 @@ int main(int argc, char** argv) {
                           << "  [--max-bytes N] [--concurrency 1..16] [--expected-sha256 HASH (single input)] [--ca-file PATH] [--resume-id 32_HEX (single URL)]\n";
                 return 0;
             }
+            if (arg=="--batch-stdin") {cfg.batch_stdin=true;continue;}
             if (++i >= argc) throw std::runtime_error("Missing argument value");
             std::string value = argv[i];
             if (arg == "--vault") cfg.root = value;
             else if (arg == "--quota-bytes") cfg.quota = positive(value);
             else if (arg == "--max-bytes") cfg.max_bytes = positive(value);
             else if (arg == "--concurrency") { auto n = positive(value); if (n>16) throw std::runtime_error("Concurrency must be 1..16"); cfg.parallel=int(n); }
+            else if (arg == "--per-host") { auto n=positive(value);if(n>4) throw std::runtime_error("Per-host concurrency must be 1..4");cfg.per_host=int(n); }
             else if (arg == "--provider") cfg.provider = value;
             else if (arg == "--version") cfg.version = value;
             else if (arg == "--format") cfg.format = value;
@@ -658,6 +867,11 @@ int main(int argc, char** argv) {
             else if (arg == "--resume-id") cfg.resume_id = value;
             else if (arg == "--file" || arg == "--url") cfg.inputs.emplace_back(arg=="--url",value);
             else throw std::runtime_error("Unknown argument: "+arg);
+        }
+        if(cfg.batch_stdin) {
+            if(!cfg.inputs.empty()||!cfg.resume_id.empty()) throw std::runtime_error("Batch and direct modes are exclusive");
+            CurlGlobal init;
+            return acquire_batch(cfg);
         }
         if (cfg.inputs.empty() || cfg.provider.empty() || cfg.version.empty() ||
             cfg.format.empty() || cfg.rights.empty() || cfg.level.empty())

@@ -4,6 +4,7 @@ All test bytes and HTTPS responses are fixtures in temporary test Vaults.
 They are not scientific observations or live-provider verification.
 """
 import hashlib
+import os
 import sqlite3
 import sys
 import http.server
@@ -30,6 +31,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     lock = threading.Lock()
     range_requests = []
     changed = False
+    authorization = []
 
     def log_message(self, *args):
         pass
@@ -40,6 +42,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             Handler.peak = max(Handler.peak, Handler.active)
         try:
             path = self.path
+            if path.startswith("/auth"):
+                Handler.authorization.append(self.headers.get("Authorization"))
             if path.startswith("/resume"):
                 self.serve_resume(path)
                 return
@@ -151,13 +155,13 @@ class HarvesterTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_harvester(self, *args, ok=True):
+    def run_harvester(self, *args, ok=True, env=None):
         proc = subprocess.run([str(BIN), "--vault", str(self.vault.root),
                                "--provider", "test_fixture", "--version", "fixture-v1",
                                "--format", "bin", "--rights", "test-only",
                                "--level", "not-an-observation", "--ca-file", str(self.cert), *args],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=20)
+                              timeout=20, env=env)
         self.assertEqual(proc.returncode == 0, ok, proc.stderr)
         return proc
 
@@ -401,6 +405,38 @@ class HarvesterTests(unittest.TestCase):
         self.verify(remaining[0]["manifest"])
         self.assertEqual(queue.run(BIN,1024**3,ca_file=self.cert),[])
         self.assertEqual({r["state"] for r in queue.status()},{"completed"})
+
+    def test_bearer_is_strictly_bound_to_operator_authority(self):
+        token="fixture-token-not-a-real-credential"
+        env={**os.environ,"TERRAMIND_NASA_TOKEN":token,
+             "TERRAMIND_NASA_TOKEN_HOST":f"127.0.0.1:{self.server.server_port}"}
+        Handler.authorization.clear()
+        address=self.run_harvester("--provider","NASA-CMR","--url",self.url("/auth"),env=env).stdout.strip()
+        self.assertEqual(Handler.authorization[-1],"Bearer "+token)
+        self.assertNotIn(token,self.vault._path("manifests",address).read_text())
+        env["TERRAMIND_NASA_TOKEN_HOST"]="not-the-source.example"
+        self.run_harvester("--provider","NASA-CMR","--url",self.url("/auth"),env=env)
+        self.assertIsNone(Handler.authorization[-1])
+
+    def test_parallel_durable_queue_native_overlap(self):
+        queue=AcquisitionQueue(self.vault)
+        for i in range(4):
+            queue.enqueue(self.queue_spec("/parallel"+str(i)))
+        Handler.peak=0
+        result=queue.run(BIN,1024**3,ca_file=self.cert,concurrency=4,per_host=2)
+        self.assertEqual(len(result),4)
+        self.assertTrue(all(r["state"]=="completed" for r in result))
+        self.assertEqual(Handler.peak,2)
+        for r in result: self.verify(r["manifest"])
+
+    def test_throttle_pauses_only_queued_work_for_host(self):
+        queue=AcquisitionQueue(self.vault)
+        first=queue.enqueue(self.queue_spec("/throttle"))
+        second=queue.enqueue(self.queue_spec("/parallel-after"))
+        result=queue.run(BIN,1024**3,ca_file=self.cert,concurrency=2,per_host=1)
+        self.assertEqual({r["id"] for r in result},{first,second})
+        self.assertTrue(all(r["state"]=="failed" and "throttled" in r["error"] for r in result))
+        self.assertFalse(list((self.vault.root/"manifests").glob("*/*")))
 
     def test_queue_reconciles_published_receipt_after_runner_crash(self):
         queue=AcquisitionQueue(self.vault)

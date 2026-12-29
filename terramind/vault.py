@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+from urllib.parse import urlsplit
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -116,6 +117,31 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if value.get("schema") == "terramind.analysis.v1":
+            candidates=value.get("candidates")
+            if (not isinstance(value.get("algorithm"),str)
+                    or not isinstance(value.get("parameters"),dict)
+                    or not isinstance(value.get("counts"),dict)
+                    or not isinstance(value.get("input_snapshot"),str)
+                    or not SHA256.fullmatch(value["input_snapshot"])
+                    or not isinstance(candidates,dict)
+                    or not isinstance(candidates.get("sha256"),str)
+                    or not SHA256.fullmatch(candidates["sha256"])
+                    or type(candidates.get("count")) is not int or candidates["count"]<0):
+                raise IntegrityError("Invalid analysis manifest")
+            return
+        if value.get("schema") == "terramind.catalog.v1":
+            pages=value.get("pages")
+            index=value.get("index")
+            if (value.get("provider") not in ("nasa","copernicus") or value.get("catalog_only") is not True
+                    or not isinstance(value.get("query"),dict)
+                    or not isinstance(pages,list) or not 1<=len(pages)<=100
+                    or not all(isinstance(ref,str) and SHA256.fullmatch(ref) for ref in pages)
+                    or not isinstance(index,dict) or not isinstance(index.get("sha256"),str)
+                    or not SHA256.fullmatch(index["sha256"]) or type(index.get("count")) is not int
+                    or not 0<=index["count"]<=1000):
+                raise IntegrityError("Invalid bounded catalog manifest")
+            return
         if value.get("schema") == "terramind.acquisition.v1":
             fields = ("acquired_at", "acquisition_id", "content_type",
                       "dataset_version", "etag", "format", "last_modified",
@@ -161,6 +187,12 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value["schema"] == "terramind.analysis.v1":
+            yield value["candidates"]["sha256"]
+            return
+        if value["schema"] == "terramind.catalog.v1":
+            yield value["index"]["sha256"]
+            return
         if value["schema"] == "terramind.acquisition.v1":
             yield value["sha256"]
             return
@@ -180,6 +212,30 @@ class Vault:
             if (manifest["schema"] == "terramind.acquisition.v1"
                     and size != manifest["byte_size"]):
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"] == "terramind.analysis.v1":
+            source=self.manifest(manifest["input_snapshot"])
+            if source["schema"]!="terramind.snapshot.v1":
+                raise IntegrityError("Analysis input is not an observation snapshot")
+            self.verify(manifest["input_snapshot"])
+        if manifest["schema"] == "terramind.catalog.v1":
+            provider="NASA-CMR" if manifest["provider"]=="nasa" else "Copernicus-CDSE"
+            authority,path=(("cmr.earthdata.nasa.gov","/search/granules.json")
+                            if manifest["provider"]=="nasa" else
+                            ("catalogue.dataspace.copernicus.eu","/odata/v1/Products"))
+            if self.verify_blob(manifest["index"]["sha256"])>32*1024*1024:
+                raise IntegrityError("Catalog index exceeds size bound")
+            index=json.loads(self.get(manifest["index"]["sha256"]))
+            if not isinstance(index,list) or len(index)!=manifest["index"]["count"]:
+                raise IntegrityError("Catalog index count mismatch")
+            for ref in manifest["pages"]:
+                page=self.manifest(ref)
+                if (page["schema"]!="terramind.acquisition.v1" or page["provider"]!=provider
+                        or page["processing_level"]!="catalog-metadata" or page["origin"]!="https"
+                        or self.verify_blob(page["sha256"])!=page["byte_size"]):
+                    raise IntegrityError("Catalog page provenance mismatch")
+                url=urlsplit(page["source_uri"])
+                if url.scheme!="https" or url.netloc!=authority or url.path!=path or url.fragment:
+                    raise IntegrityError("Catalog page URL mismatch")
         if manifest["schema"] == "terramind.snapshot.v1" and (
             (manifest.get("origin") == "noaa_harvester") != ("acquisitions" in manifest)
         ):

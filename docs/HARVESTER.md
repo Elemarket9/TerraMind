@@ -57,15 +57,16 @@ failure yields nonzero exit status. Inspect/verify the returned hashes with
 The native input is not a decoded research snapshot until an appropriate
 validated parser derives one. Never use a download URL containing private tokens
 or credentials: URLs are stored in local metadata. This release does not
-automate account-authenticated downloads or follow redirects.
+follow redirects. Optional provider credentials for direct HTTPS products are
+read only from local environment variables, as documented below.
 
 ## Correctness boundaries
 
 - C++ libcurl multi with global concurrency configurable 1–16; at most two
   connections per host. All payload bytes stream into local staging; no synthetic
-  observations are generated. HTTPS certificates are verified. Only full
-  HTTP 200 responses with identity content encoding are accepted; explicit
-  partial/redirect/throttling/error responses fail rather than being published.
+  observations are generated. HTTPS certificates are verified. Full HTTP 200 responses with identity content encoding are accepted; only
+  queued resume mode accepts a separately verified HTTP 206. Redirects,
+  throttling and other errors are never published as data.
   No retry storm; an operator may retry after respecting provider restrictions.
 - Bounded per-object bytes plus a single shared quota across all in-flight
   native writes, existing Vault files, and acquisition manifests. The quota
@@ -94,14 +95,15 @@ automate account-authenticated downloads or follow redirects.
 
 The Python standard-library SQLite scheduler is an orchestration layer only:
 the C++ executable performs all payload transfer, prefix checkpointing, hashing,
-quota enforcement and publication. One durable job runs at a time in this first
-queue release; independent direct HTTPS batches still use native multi-transfer
-concurrency. Use the same local Vault across restarts.
+quota enforcement and publication. The durable queue now uses the C++ multi-transfer loop with a shared byte quota,
+  configurable global and per-host concurrency, and round-robin scheduling that
+  avoids starving jobs for other sources. A HTTP 429/503 stops additional starts
+  for the throttled host during that batch. Use the same local Vault across restarts.
 
 ```sh
 python3 -m terramind queue-add https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt   --provider NOAA-GHCN-Daily --version unknown --format ghcn-native-text   --rights source-terms-review-required --level provider-native-dataset-file
 python3 -m terramind queue-status
-python3 -m terramind queue-run --quota-bytes 1073741824 --limit 100
+python3 -m terramind queue-run --quota-bytes 1073741824 --limit 100 --concurrency 4 --per-host 2
 python3 -m terramind queue-retry JOB_ID
 python3 -m terramind queue-run
 ```
@@ -135,11 +137,59 @@ python3 -m terramind queue-run
   Quotas are native acquisition logical-file-byte limits; queue management and
   subsequent decoded output can grow separately.
 
+## NASA Earthdata and Copernicus Data Space catalog adapters
+
+Use bounded time and optional spatial windows, not unlimited catalog crawling.
+NASA CMR Search-After and CDSE OData nextLink pagination preserve native catalog
+pages and spatial/time metadata. The index deduplicates stable product IDs and
+rejects changed revisions and pagination loops. Example windows are illustrative,
+not geographical defaults.
+
+```sh
+python3 -m terramind discover nasa MOD021KM --start 2024-05-03T00:00:00Z --end 2024-05-04T00:00:00Z --bbox=-5,45,10,55 --limit 5
+python3 -m terramind discover copernicus SENTINEL-2 --start 2024-05-03T00:00:00Z --end 2024-05-04T00:00:00Z --bbox=-5,45,10,55 --limit 5
+python3 -m terramind catalog-entries CATALOG_SHA256
+python3 -m terramind replay-catalog CATALOG_SHA256
+python3 -m terramind catalog-queue CATALOG_SHA256 0 --rights REVIEWED_TERMS --format NATIVE_FORMAT --level UNKNOWN --max-bytes 536870912
+python3 -m terramind queue-run
+```
+
+The catalog index contains metadata, not actual satellite measurements. An
+operator chooses a direct candidate and supplies actual rights/format metadata
+rather than guessing. The NASA token, if required, is supplied locally as
+`TERRAMIND_NASA_TOKEN` together with the exact authorized HTTPS authority
+`TERRAMIND_NASA_TOKEN_HOST`. The CDSE product endpoint requires
+`TERRAMIND_CDSE_TOKEN`. The C++ worker attaches a token only to the exact
+configured/official authority; it never stores token values in the queue,
+logs, Vault, command arguments, or repository. Redirects are refused, including
+credential-bearing ones. Some provider product access requires validated
+redirect/authentication workflow support; real authorized payload tests await
+operator-issued credentials. Do not transfer tokens through chat or commit them.
+
+Official API references: [NASA CMR Search](https://cmr.earthdata.nasa.gov/search/site/docs/search/api.html),
+[CDSE OData](https://documentation.dataspace.copernicus.eu/APIs/OData.html),
+[CDSE token generation](https://documentation.dataspace.copernicus.eu/APIs/Token.html).
+
+## First Barsack pattern algorithm
+
+```sh
+python3 -m terramind analyze SNAPSHOT_SHA256 --window 90 --min-history 20 --threshold 4
+python3 -m terramind analysis-results ANALYSIS_SHA256
+python3 -m terramind replay-analysis ANALYSIS_SHA256
+```
+
+The rolling median/MAD algorithm scores each eligible observation using only
+previous observations of that station/element/unit, then updates the bounded
+window. Missing, unknown-unit and flagged values remain in the input Vault,
+not silently imputed. Zero dispersion is explicitly distinguished instead of
+dividing by zero. Results are candidate deviations, not proven discoveries,
+scientific laws, causal relations or forecasts; evaluation still needs
+seasonality-aware controls and independent holdouts.
+
 ## Next evidence-gated work
 
-Parallel durable scheduling with per-source rate limits, source-specific
-authenticated catalog adapters with paging, richer structured spatial/time
-provenance, precise
+Verified authorized satellite product downloads and native format decoders,
+richer structured spatial/time provenance, calibrated anomaly evaluation, precise
 sensor metadata, native Windows support, and independent replication.
 Do not enable synthetic SDR capture in the real observation pipeline.
 Optional hardware input requires lawful scientific capture, explicit hardware

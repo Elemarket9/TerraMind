@@ -42,10 +42,40 @@ def main(argv=None) -> int:
     run_queue.add_argument("--harvester", type=Path, default=Path("harvester/build/terramind_harvester"))
     run_queue.add_argument("--quota-bytes", type=int, default=1024**3)
     run_queue.add_argument("--limit", type=int, default=100)
+    run_queue.add_argument("--concurrency", type=int, default=4)
+    run_queue.add_argument("--per-host", type=int, default=2)
     run_queue.add_argument("--ca-file", type=Path)
     sub.add_parser("queue-status", help="Inspect durable native acquisition jobs")
     retry_queue = sub.add_parser("queue-retry", help="Explicitly requeue a failed acquisition")
     retry_queue.add_argument("job_id")
+    catalog = sub.add_parser("discover", help="Archive and index bounded NASA or Copernicus catalog results")
+    catalog.add_argument("provider", choices=("nasa","copernicus"))
+    catalog.add_argument("collection")
+    catalog.add_argument("--start",required=True)
+    catalog.add_argument("--end",required=True)
+    catalog.add_argument("--bbox", help="west,south,east,north")
+    catalog.add_argument("--limit",type=int,default=50)
+    catalog.add_argument("--page-size",type=int,default=20)
+    catalog.add_argument("--max-pages",type=int,default=10)
+    catalog.add_argument("--version")
+    catalog_show=sub.add_parser("catalog-entries",help="Inspect archived discovery results")
+    catalog_show.add_argument("address")
+    sub.add_parser("replay-catalog",help="Rebuild catalog index from archived pages").add_argument("address")
+    catalog_queue=sub.add_parser("catalog-queue",help="Queue an explicitly selected catalog download candidate")
+    catalog_queue.add_argument("address")
+    catalog_queue.add_argument("index",type=int,help="Zero-based catalog entry")
+    catalog_queue.add_argument("--candidate",type=int,default=0)
+    for name in ("rights","format","level"):
+        catalog_queue.add_argument("--"+name,required=True)
+    catalog_queue.add_argument("--max-bytes",type=int,default=128*1024*1024)
+    catalog_queue.add_argument("--expected-sha256")
+    analysis=sub.add_parser("analyze",help="Discover past-only rolling-median/MAD anomaly candidates")
+    analysis.add_argument("snapshot")
+    analysis.add_argument("--window",type=int,default=90)
+    analysis.add_argument("--min-history",type=int,default=20)
+    analysis.add_argument("--threshold",default="4")
+    sub.add_parser("analysis-results",help="Read archived anomaly candidates").add_argument("address")
+    sub.add_parser("replay-analysis",help="Reproduce an analysis from archived input").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -72,7 +102,7 @@ def main(argv=None) -> int:
             case "queue-run":
                 from .queue import AcquisitionQueue
                 results = AcquisitionQueue(vault).run(args.harvester, args.quota_bytes,
-                                                      args.limit, args.ca_file)
+                                                      args.limit, args.ca_file, args.concurrency, args.per_host)
                 print(json.dumps(results, indent=2))
                 return 1 if any(r["state"] == "failed" for r in results) else 0
             case "queue-status":
@@ -81,6 +111,43 @@ def main(argv=None) -> int:
             case "queue-retry":
                 from .queue import AcquisitionQueue
                 AcquisitionQueue(vault).retry(args.job_id)
+            case "discover":
+                from .catalog import CatalogQuery, discover
+                q=CatalogQuery(args.provider,args.collection,args.start,args.end,
+                               tuple(args.bbox.split(",")) if args.bbox else None,
+                               args.limit,args.page_size,args.max_pages,args.version)
+                print(discover(vault,q))
+            case "catalog-entries":
+                from .catalog import entries
+                print(json.dumps(entries(vault,args.address),indent=2,ensure_ascii=False))
+            case "replay-catalog":
+                from .catalog import replay_catalog
+                print("Reproduced:",replay_catalog(vault,args.address))
+            case "catalog-queue":
+                from .catalog import entries
+                from .queue import AcquisitionQueue, Request
+                records=entries(vault,args.address)
+                if not 0<=args.index<len(records):
+                    raise ValueError("Catalog entry index out of bounds")
+                record=records[args.index]
+                candidates=record["download_candidates"]
+                if not 0<=args.candidate<len(candidates):
+                    raise ValueError("Download candidate index out of bounds")
+                spec=Request(candidates[args.candidate],record["provider"],
+                             record.get("revision") or "unknown",args.format,args.rights,args.level,
+                             args.max_bytes,args.expected_sha256)
+                print(AcquisitionQueue(vault).enqueue(spec))
+            case "analyze":
+                from .anomaly import analyze
+                print(analyze(vault,args.snapshot,args.window,args.min_history,args.threshold))
+            case "analysis-results":
+                record=vault.verify(args.address)
+                if record["schema"]!="terramind.analysis.v1":
+                    raise ValueError("Not an analysis manifest")
+                sys.stdout.buffer.write(vault.get(record["candidates"]["sha256"]))
+            case "replay-analysis":
+                from .anomaly import replay_analysis
+                print("Reproduced:",replay_analysis(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
