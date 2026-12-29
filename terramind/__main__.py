@@ -314,6 +314,21 @@ def main(argv=None, *, private=False) -> int:
     online_run.add_argument("--byte-limit",type=int,default=2*1024*1024)
     sub.add_parser("online-status",help="Inspect archived results and pending public research jobs").add_argument("address")
     sub.add_parser("online-replay",help="Replay archived online evidence offline").add_argument("address")
+    cycle=sub.add_parser("cycle-plan",help="Freeze independent online and local research lanes")
+    cycle.add_argument("--models",nargs="+")
+    cycle.add_argument("--seeds",type=int,nargs="+",default=[0])
+    cycle.add_argument("--providers",nargs="+",choices=("crossref","datacite"))
+    cycle.add_argument("--rows",type=int,default=5)
+    cycle.add_argument("--ocean-station",nargs=3,metavar=("STATION","START","END"))
+    run_cycle=sub.add_parser("cycle-run",help="Resume both research lanes with durable checkpoints")
+    run_cycle.add_argument("address")
+    run_cycle.add_argument("--local-limit",type=int,default=2)
+    run_cycle.add_argument("--online-limit",type=int,default=4)
+    run_cycle.add_argument("--attempts",type=int,default=2)
+    run_cycle.add_argument("--timeout",type=int,default=20)
+    run_cycle.add_argument("--byte-limit",type=int,default=2*1024*1024)
+    sub.add_parser("cycle-status",help="Retrieve checkpoint and DOI candidate catalogue").add_argument("address")
+    sub.add_parser("cycle-replay",help="Replay both lanes without internet").add_argument("address")
     world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
     world_create.add_argument("file",type=Path)
     world_gen=sub.add_parser("world-generate",help="Generate a frozen, typed world campaign")
@@ -666,6 +681,24 @@ def main(argv=None, *, private=False) -> int:
                 print(confirm(vault,args.address))
             case "plant-replay":
                 from .plant import replay
+                print("Reproduced:",replay(vault,args.address))
+            case "cycle-plan":
+                from .research_cycle import freeze
+                ocean=None
+                if args.ocean_station:
+                    from .ocean_observations import selection
+                    ocean=selection(*args.ocean_station)
+                print(freeze(vault,args.models,args.seeds,args.providers,args.rows,ocean))
+            case "cycle-run":
+                from .research_cycle import advance
+                for checkpoint in advance(vault,args.address,args.local_limit,args.online_limit,
+                                          args.attempts,args.timeout,args.byte_limit):
+                    print(checkpoint,flush=True)
+            case "cycle-status":
+                from .research_cycle import status
+                print(json.dumps(status(vault,args.address),indent=2,ensure_ascii=False))
+            case "cycle-replay":
+                from .research_cycle import replay
                 print("Reproduced:",replay(vault,args.address))
             case "online-plan":
                 from .online_research import freeze
