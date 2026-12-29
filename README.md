@@ -52,7 +52,7 @@ The [DREAM WORLDS specification](docs/DREAM_WORLDS.md) defines counterfactual ph
 
 ## Virtual-to-Real research transfer
 
-The [Virtual-to-Real dossier contract](docs/VIRTUAL_TO_REAL.md) defines human-reviewed candidate transfer, explicit unproven warnings, independent measured evidence and Virtual → Real → Virtual feedback. It is a proposed next implementation milestone; no autonomous physical experiment is authorized.
+The [Virtual-to-Real dossier contract](docs/VIRTUAL_TO_REAL.md) defines human-reviewed candidate transfer, explicit unproven warnings, independent measured evidence and Virtual → Real → Virtual feedback. The [first executable handoff](docs/VIRTUAL_TO_REAL_IMPLEMENTATION.md) adds locally pinned human roles, signed evidence transitions and scoped model feedback. No autonomous physical experiment is authorized.
 
 ## Local-first operation
 

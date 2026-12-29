@@ -293,6 +293,17 @@ def main(argv=None) -> int:
     er.add_argument("--generations",type=int,default=1)
     for command in ("world-evolve-assess","world-evolution-replay"):
         sub.add_parser(command).add_argument("address")
+    tp=sub.add_parser("transfer-policy",help="Pin a locally reviewed public-key role policy")
+    tp.add_argument("file",type=Path);tp.add_argument("--acknowledge-local-trust",action="store_true",required=True)
+    td=sub.add_parser("transfer-dossier",help="Create and locally register an unproven virtual candidate")
+    td.add_argument("report");td.add_argument("--policy");td.add_argument("--prior")
+    te=sub.add_parser("transfer-event",help="Sign and append an authorized human event")
+    te.add_argument("dossier");te.add_argument("kind",choices=("REVIEW","MEASURE","ATTEST","REVOKE"))
+    te.add_argument("payload",type=Path);te.add_argument("--key",type=Path,required=True)
+    ti=sub.add_parser("transfer-import-event",help="Import signed event JSON from an authorized participant")
+    ti.add_argument("file",type=Path)
+    for command in ("transfer-register","transfer-status","transfer-untrust","transfer-feedback","transfer-replay"):
+        sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -618,6 +629,47 @@ def main(argv=None) -> int:
             case "world-evolution-replay":
                 from .world_evolution import replay as evolve_replay
                 print("Reproduced:",evolve_replay(vault,args.address))
+            case "transfer-policy":
+                from .transfer import create_policy,TransferBook
+                if args.file.stat().st_size>32768:
+                    raise ValueError("Trust policy file exceeds bound")
+                print(TransferBook(vault).trust(create_policy(vault,json.loads(args.file.read_text(encoding="utf-8")))))
+            case "transfer-dossier":
+                from .transfer import create_dossier,TransferBook
+                a=create_dossier(vault,args.report,args.policy,args.prior)
+                print(json.dumps(TransferBook(vault).register(a),indent=2))
+            case "transfer-event":
+                from .transfer import sign_event,TransferBook
+                if args.payload.stat().st_size>32768:
+                    raise ValueError("Transfer event payload exceeds bound")
+                book=TransferBook(vault);state=book.status(args.dossier)
+                a=sign_event(vault,args.dossier,state["head"],args.kind,
+                             json.loads(args.payload.read_text(encoding="utf-8")),args.key)
+                print(json.dumps(book.append(a),indent=2))
+            case "transfer-import-event":
+                from .transfer import TransferBook,validate as validate_transfer,verify_links as verify_transfer,EVENT
+                if args.file.stat().st_size>65536:
+                    raise ValueError("Transfer event exceeds bound")
+                event=json.loads(args.file.read_text(encoding="utf-8"))
+                if not isinstance(event,dict) or event.get("schema")!=EVENT:
+                    raise ValueError("Expected signed transfer event")
+                validate_transfer(event);verify_transfer(vault,event)
+                print(json.dumps(TransferBook(vault).append(vault.publish_manifest(event)),indent=2))
+            case "transfer-register":
+                from .transfer import TransferBook
+                print(json.dumps(TransferBook(vault).register(args.address),indent=2))
+            case "transfer-status":
+                from .transfer import TransferBook
+                print(json.dumps(TransferBook(vault).status(args.address),indent=2))
+            case "transfer-untrust":
+                from .transfer import TransferBook
+                TransferBook(vault).untrust(args.address);print("Local trust removed:",args.address)
+            case "transfer-feedback":
+                from .transfer import TransferBook
+                print(TransferBook(vault).feedback(args.address))
+            case "transfer-replay":
+                from .transfer import replay as transfer_replay
+                print("Reproduced:",transfer_replay(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
