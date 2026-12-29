@@ -351,3 +351,43 @@ These are experimental forecasts, not safety alerts, and outcome scores
 are not available yet. Reconcile against later verified native NRCan
 archives; do not change the already issued predictions or retrospectively
 modify thresholds. Preserve both original and adaptive comparisons.
+
+## GENESIS symbolic formula invention (2026-12-29)
+
+Both benchmarks use actual archived observations and chronological fit
+2005–2014, selection 2014–2020, later 2020–2026. Source derivatives replay
+before each search and challenge. Fixed bounded grammar: max 7 nodes per
+tree, beam 12, sparse combinations, complexity penalty 0.005.
+
+**Optical sunspots → NRCan adjusted solar radio flux (same calendar date):**
+3,267 fitting and 2,175 selection dates, 4,342 distinct formula trials,
+103 rejected numerical/rank/domain candidates, 101 eligible finalists.
+Machine-generated selected equation (rounded):
+
+`F_sfu = 91.818427 + 12.231472 × (x0 + xmed)`
+
+where `x0=(sunspot_count−41.7777778)/42.8397640` and
+`xmed=(trailing_sunspot_median−41.1254974)/41.4724345`.
+Selection MAE 7.799 sfu. At 1,978 common later dates (98.65%),
+the selected formula's MAE was 16.309 sfu versus simple affine 17.599,
+but prior-day target persistence 5.958. The formula does not beat
+the strongest baseline: verdict `criteria_not_met`. The equation
+is an empirical candidate, not a proposed new solar law.
+Proposal `582f18aa496fee635a1da50338c35c014e3f431d431ed0ec821b97cbbbc3fcf6`;
+challenge `c6e7acb84d151a5725ce299bbda4203675189e7d744f2409eb801cbdcdaa2c0c`.
+
+**Reykjavik GHCN Tmin → Tmax (same date, same station):** independent
+variables from one archived station snapshot, not two independent
+instruments. 3,287 fit and 2,191 selection dates, 4,304 distinct trials,
+107 rejected, 101 finalists. Complexity-aware selection chose the
+simple affine formula `Tmax_degC = 8.4210222 + 4.7993731 × x0`,
+where `x0=(Tmin−2.9480377)/5.1405196`. On 2,005 later shared dates,
+MAE 1.678 °C versus prior-day persistence 1.638 °C. Verdict
+`no_complex_formula_selected`; more complex equations were not forced
+into acceptance.
+Proposal `a9a4cf508544f3bd08687eea46690842b2fbc0f5984903eb8d13dff296e0d18e`;
+challenge `e0ea331aa6b7fc962d67cfcd28fbd037dc8abc65e8296552c543e29dc016500b`.
+
+Controlled test fixtures also verify recovery of a nonlinear quadratic
+formula, syntax canonicalization, protected numeric operations, abstention,
+and no lookahead. Not claimed as an empirical discovery.
