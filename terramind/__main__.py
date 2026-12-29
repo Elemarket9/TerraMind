@@ -291,7 +291,7 @@ def main(argv=None) -> int:
     er=sub.add_parser("world-evolve-run",help="Run sequential bounded world evolution")
     er.add_argument("report");er.add_argument("--seed",type=int,default=0)
     er.add_argument("--generations",type=int,default=1)
-    for command in ("world-evolve-assess","world-evolution-replay"):
+    for command in ("world-evolve-assess","world-evolution-replay","world-repair-audit"):
         sub.add_parser(command).add_argument("address")
     tp=sub.add_parser("transfer-policy",help="Pin a locally reviewed public-key role policy")
     tp.add_argument("file",type=Path);tp.add_argument("--acknowledge-local-trust",action="store_true",required=True)
@@ -626,6 +626,9 @@ def main(argv=None) -> int:
             case "world-evolve-run":
                 from .world_evolution import run as evolve_run
                 print(evolve_run(vault,args.report,args.generations,args.seed))
+            case "world-repair-audit":
+                from .world_evolution import audit as repair_audit
+                print(repair_audit(vault,args.address))
             case "world-evolution-replay":
                 from .world_evolution import replay as evolve_replay
                 print("Reproduced:",evolve_replay(vault,args.address))

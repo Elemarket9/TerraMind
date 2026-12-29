@@ -19,14 +19,17 @@ PLAN="terramind.world-evolution-plan.v1"
 OUTCOME="terramind.world-evolution-outcome.v1"
 CHAIN="terramind.world-evolution-chain.v1"
 PREDICTION="terramind.world-prediction.v1"
-SCHEMAS={PLAN,OUTCOME,CHAIN,PREDICTION}
-ALGORITHM="evolution.world-revisions.v1"
+AUDIT="terramind.world-repair-audit.v1"
+SCHEMAS={PLAN,OUTCOME,CHAIN,PREDICTION,AUDIT}
+LEGACY_ALGORITHM="evolution.world-revisions.v1"
+ALGORITHM="evolution.world-revisions.v2"
+ALGORITHMS=(LEGACY_ALGORITHM,ALGORITHM)
 PREDICTOR="oracle.local-model-sensitivity.v1"
 KINDS=("NUMERICAL_REFINEMENT","FORMAL_BUDGET","FORMAL_REPAIR","MODEL_TRANSFER","NO_APPLICABLE_REVISION")
 DECISIONS=("NUMERICAL_RESOLUTION","FORMAL_RESOLUTION","FORMAL_REPAIR_ESTABLISHED",
            "MODEL_TRANSFER_SUPPORTED","NO_PROMOTION","NO_APPLICABLE_REVISION")
 TRANSFER_STATUSES=("SUPPORTED_AND_BEATS_PERSISTENCE","SUPPORTED_NO_GAIN","CONTRADICTED","INCONCLUSIVE")
-RESULT_STATUSES=(*worlds.VERDICTS,*TRANSFER_STATUSES)
+RESULT_STATUSES=(*worlds.VERDICTS,*TRANSFER_STATUSES,"REJECTED_TAUTOLOGICAL_REPAIR","REJECTED_NO_MEANINGFUL_REWRITE")
 
 
 def valid_attempt(a):
@@ -45,7 +48,7 @@ def validate(m):
     require(isinstance(k,str) and k in SCHEMAS,"Unknown world evolution schema")
     if k==PLAN:
         require(keys(m,"schema algorithm source_report source_world created_at seed kind attempts")
-                and m["algorithm"]==ALGORITHM and address(m["source_report"]) and address(m["source_world"])
+                and m["algorithm"] in ALGORITHMS and address(m["source_report"]) and address(m["source_world"])
                 and timestamp(m["created_at"]) and exact_int(m["seed"],0,2**63-1)
                 and m["kind"] in KINDS and isinstance(m["attempts"],list) and len(m["attempts"])<=8
                 and all(valid_attempt(a) for a in m["attempts"]),"Invalid world evolution plan")
@@ -64,7 +67,7 @@ def validate(m):
                 and m["lower"]<m["center"]<m["upper"] and m["minimum_gain"]==.05,
                 "Invalid model-relative prediction")
     elif k==OUTCOME:
-        require(keys(m,"schema algorithm plan results selected decision") and m["algorithm"]==ALGORITHM
+        require(keys(m,"schema algorithm plan results selected decision") and m["algorithm"] in ALGORITHMS
                 and address(m["plan"]) and m["decision"] in DECISIONS
                 and (m["selected"] is None or address(m["selected"]))
                 and isinstance(m["results"],list) and len(m["results"])<=8
@@ -76,9 +79,15 @@ def validate(m):
                         for r in m["results"]),"Invalid world evolution outcome")
         require((m["selected"] is None)==(m["decision"] in ("NO_PROMOTION","NO_APPLICABLE_REVISION")),
                 "Invalid evolution selection")
+    elif k==AUDIT:
+        require(keys(m,"schema algorithm outcome records") and m["algorithm"]==ALGORITHM
+                and address(m["outcome"]) and isinstance(m["records"],list) and 0<=len(m["records"])<=8
+                and all(keys(r,"report formal_verdict status gate") and address(r["report"])
+                        and r["formal_verdict"] in worlds.VERDICTS and r["status"] in RESULT_STATUSES
+                        and isinstance(r["gate"],dict) for r in m["records"]),"Invalid repair audit")
     else:
         require(keys(m,"schema algorithm source_report outcomes max_generations stop_reason")
-                and m["algorithm"]==ALGORITHM and address(m["source_report"]) and refs(m["outcomes"],5)
+                and m["algorithm"] in ALGORITHMS and address(m["source_report"]) and refs(m["outcomes"],5)
                 and m["outcomes"] and exact_int(m["max_generations"],1,5)
                 and len(m["outcomes"])<=m["max_generations"]
                 and m["stop_reason"] in ("NO_SELECTED_REVISION","GENERATION_BUDGET"),"Invalid evolution chain")
@@ -91,6 +100,7 @@ def manifest_refs(m):
         return [m["source_report"],m["source_world"],*[a["candidate"] for a in proposed(m)],
                 *[a["prediction"] for a in proposed(m) if a["prediction"]]]
     if k==OUTCOME:return [m["plan"],*[r["report"] for r in m["results"]]]
+    if k==AUDIT:return [m["outcome"]]
     return [m["source_report"],*m["outcomes"]]
 
 
@@ -165,7 +175,7 @@ def transfer_candidate(r,w,ts,seed,factor):
     return new,prediction
 
 
-def generate_attempts(r,w,ts,seed):
+def generate_attempts(r,w,ts,seed,algorithm=ALGORITHM):
     records=[];definitions=[];predictions=[];seen=set()
     def add(operation,reason,make):
         try:
@@ -199,6 +209,11 @@ def generate_attempts(r,w,ts,seed):
             delta=polynomial_ast(difference_poly)
             return proposal_definition(w,ts,seed,r["world"],
                 parameters={"left":left,"right":mw.add(right,delta)}),None
+        if algorithm==ALGORITHM:
+            from .world_repair import independent_rewrites
+            for rule,rhs in independent_rewrites(left):
+                add(rule,"Apply an independent registered structural algebraic rule; formal proof and usefulness must both pass.",
+                    lambda rhs=rhs:(proposal_definition(w,ts,seed,r["world"],parameters={"left":left,"right":rhs}),None))
         add("symbolic_residual","Construct correction from exact polynomial residual, then verify revised claim independently.",full_fix)
     elif w["lane"]=="FIRST_PRINCIPLES" and r["verdict"]=="INCONCLUSIVE":
         kind="FORMAL_BUDGET"
@@ -229,9 +244,9 @@ def generate_attempts(r,w,ts,seed):
     return kind,records,definitions,predictions
 
 
-def expected_plan(r,w,ts,seed):
-    kind,attempts,definitions,predictions=generate_attempts(r,w,ts,seed)
-    return {"schema":PLAN,"algorithm":ALGORITHM,"source_report":digest(canonical(r)),
+def expected_plan(r,w,ts,seed,algorithm=ALGORITHM):
+    kind,attempts,definitions,predictions=generate_attempts(r,w,ts,seed,algorithm)
+    return {"schema":PLAN,"algorithm":algorithm,"source_report":digest(canonical(r)),
             "source_world":r["world"],"created_at":ts,"seed":seed,"kind":kind,
             "attempts":attempts},definitions,predictions
 
@@ -253,7 +268,7 @@ def verify_links(vault,m):
         prediction_links(vault,m);return
     if k==PLAN:
         r,w=source(vault,m["source_report"])
-        expected,_,_=expected_plan(r,w,m["created_at"],m["seed"])
+        expected,_,_=expected_plan(r,w,m["created_at"],m["seed"],m["algorithm"])
         require(expected==m,"Evolution plan differs from deterministic revision generation")
         for a in proposed(m):
             c=vault.verify(a["candidate"])
@@ -265,7 +280,7 @@ def verify_links(vault,m):
         return
     if k==OUTCOME:
         plan=vault.verify(m["plan"])
-        require(plan["schema"]==PLAN and len(proposed(plan))==len(m["results"]),"Evolution outcome denominator mismatch")
+        require(plan["schema"]==PLAN and plan["algorithm"]==m["algorithm"] and len(proposed(plan))==len(m["results"]),"Evolution outcome denominator mismatch")
         for a,r in zip(proposed(plan),m["results"]):
             report=vault.verify(r["report"])
             require(r["candidate"]==a["candidate"] and r["prediction"]==a["prediction"]
@@ -274,9 +289,12 @@ def verify_links(vault,m):
         require(m["selected"] is None or m["selected"] in [r["report"] for r in m["results"]],
                 "Outcome selected a non-candidate")
         return
+    if k==AUDIT:
+        require(compute_audit(vault,m["outcome"])==m,"Repair audit mismatch")
+        return
     current=m["source_report"]
     for i,o in enumerate(m["outcomes"]):
-        outcome=vault.verify(o);require(outcome["schema"]==OUTCOME,"Invalid chain outcome")
+        outcome=vault.verify(o);require(outcome["schema"]==OUTCOME and outcome["algorithm"]==m["algorithm"],"Invalid chain outcome")
         plan=vault.manifest(outcome["plan"])
         require(plan["source_report"]==current,"Evolution chain lineage mismatch")
         current=outcome["selected"]
@@ -325,6 +343,13 @@ def compute_outcome(vault,plan_id):
     for a in proposed(m):
         r_id=worlds.challenge(vault,a["candidate"]);r=vault.manifest(r_id)
         status,comparison=score_prediction(vault,a["prediction"],r) if a["prediction"] else (r["verdict"],{})
+        if m["algorithm"]==ALGORITHM and m["kind"]=="FORMAL_REPAIR" and r["verdict"]=="FORMALLY_ESTABLISHED":
+            from .world_repair import gate
+            source_world=vault.manifest(m["source_world"])
+            revision=vault.manifest(r["world"])
+            comparison={"usefulness_gate":gate(source_world["parameters"],revision["parameters"],a["operation"])}
+            if not comparison["usefulness_gate"]["accepted"]:
+                status=gate_status(comparison["usefulness_gate"])
         results.append({"candidate":a["candidate"],"report":r_id,"prediction":a["prediction"],
                         "verdict":r["verdict"],"status":status,"comparison":comparison})
     kind=m["kind"];winner=None;decision="NO_PROMOTION" if results else "NO_APPLICABLE_REVISION"
@@ -337,7 +362,8 @@ def compute_outcome(vault,plan_id):
         eligible=[r for r in results if r["verdict"] in ("FORMALLY_ESTABLISHED","CONTRADICTED_IN_SCOPE")]
         if eligible:winner=eligible[0];decision="FORMAL_RESOLUTION"
     elif kind=="FORMAL_REPAIR":
-        eligible=[r for r in results if r["verdict"]=="FORMALLY_ESTABLISHED"]
+        eligible=[r for r in results if r["verdict"]=="FORMALLY_ESTABLISHED" and
+                  (m["algorithm"]==LEGACY_ALGORITHM or r["status"]=="FORMALLY_ESTABLISHED")]
         if eligible:
             winner=min(eligible,key=lambda r:(mw.degree(vault.manifest(r["candidate"])["parameters"]["right"])[1],r["candidate"]))
             decision="FORMAL_REPAIR_ESTABLISHED"
@@ -345,7 +371,7 @@ def compute_outcome(vault,plan_id):
             r["status"]=="SUPPORTED_AND_BEATS_PERSISTENCE" for r in results):
         winner=max(results,key=lambda r:(r["comparison"]["relative_improvement"],r["candidate"]))
         decision="MODEL_TRANSFER_SUPPORTED"
-    return {"schema":OUTCOME,"algorithm":ALGORITHM,"plan":plan_id,"results":results,
+    return {"schema":OUTCOME,"algorithm":m["algorithm"],"plan":plan_id,"results":results,
             "selected":winner["report"] if winner else None,"decision":decision}
 
 
@@ -370,12 +396,48 @@ def run(vault,report,generations=1,seed=0,created_at=None):
     return vault.publish_manifest(result)
 
 
+def gate_status(gate_result):
+    return "REJECTED_TAUTOLOGICAL_REPAIR" if gate_result["reason"] in (
+        "FULL_RESIDUAL_ADDBACK","STRUCTURAL_TAUTOLOGY","ORIGINAL_LEFT_COPIED_IN_RIGHT"
+    ) else "REJECTED_NO_MEANINGFUL_REWRITE"
+
+
+def compute_audit(vault,outcome_id):
+    from .world_repair import gate
+    outcome=vault.verify(outcome_id)
+    require(outcome["schema"]==OUTCOME,"Expected repair outcome")
+    p=vault.manifest(outcome["plan"])
+    require(p["kind"]=="FORMAL_REPAIR","Audit only applies to formal repair outcomes")
+    original=vault.manifest(p["source_world"])
+    records=[]
+    for a,r in zip(proposed(p),outcome["results"]):
+        result=vault.manifest(r["report"])
+        if result["verdict"]=="FORMALLY_ESTABLISHED":
+            review=gate(original["parameters"],vault.manifest(result["world"])["parameters"],a["operation"])
+            status="FORMALLY_ESTABLISHED" if review["accepted"] else gate_status(review)
+        else:
+            review={"accepted":False,"reason":"FORMAL_PROOF_NOT_ESTABLISHED"}
+            status=result["verdict"]
+        records.append({"report":r["report"],"formal_verdict":result["verdict"],"status":status,"gate":review})
+    return {"schema":AUDIT,"algorithm":ALGORITHM,"outcome":outcome_id,"records":records}
+
+
+def audit(vault,outcome_id):
+    replay(vault,outcome_id)
+    result=compute_audit(vault,outcome_id)
+    validate(result)
+    return vault.publish_manifest(result)
+
+
 def replay(vault,address_):
     m=vault.verify(address_)
     if m["schema"]==OUTCOME:
         require(compute_outcome(vault,m["plan"])==m,"World evolution outcome does not reproduce")
     elif m["schema"]==CHAIN:
         for o in m["outcomes"]:replay(vault,o)
+    elif m["schema"]==AUDIT:
+        replay(vault,m["outcome"])
+        require(compute_audit(vault,m["outcome"])==m,"Repair audit does not reproduce")
     else:
         raise ValueError("Replay an evolution outcome or chain")
     return address_
