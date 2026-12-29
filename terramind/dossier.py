@@ -217,7 +217,12 @@ def build(vault) -> dict:
         }
         if job.get("report"):
             try:
+                from . import live_empirical
+
+                live_empirical.replay(vault, job["report"])
                 rep = vault.manifest(job["report"])
+                if rep["dataset"] != job["dataset"] or rep["stream"] != job["name"]:
+                    raise ValueError("Empirical receipt provenance mismatch")
                 entry["outcome"] = rep.get("outcome")
                 entry["summary"] = rep.get("summary")
                 entry["analysis"] = {
@@ -232,8 +237,8 @@ def build(vault) -> dict:
                     )
                 }
                 entry["top_anomalies"] = rep["analysis"].get("anomaly_candidates", [])[:5]
-            except Exception:
-                pass
+            except (ValueError, OSError, KeyError):
+                entry["outcome"] = "EVIDENCE_REPLAY_FAILED"
         if job.get("eagle_eye"):
             from .eagle_eye import results
 

@@ -354,13 +354,18 @@ def _empirical(vault, db, run_id, config, now):
     report = live_empirical.analyze(vault, name, ref)
     live_empirical.replay(vault, report)
     eye_report = None
-    if name == "noaa_coops_water_level":
+    if name in ("noaa_coops_water_level", "noaa_ndbc_temperature"):
         # Same archived acquisition; never fetch or impute extra observations.
         # A sparse archive yields an explicitly insufficient screen.
-        eye_plan = eagle_eye.freeze(vault, [ref])
-        eye_report = eagle_eye.run(vault, eye_plan)
-        eagle_eye.replay(vault, eye_report)
-        _advance_eye_followups(vault, db, ref, eye_report)
+        series = eagle_eye.load(vault, ref)
+        # A short archive cannot be partitioned. It is still retained as an
+        # empirical receipt; no invented measurements or stuck service.
+        if series.stop - series.first >= 10:
+            eye_plan = eagle_eye.freeze(vault, [ref])
+            eye_report = eagle_eye.run(vault, eye_plan)
+            eagle_eye.replay(vault, eye_report)
+            if name == "noaa_coops_water_level":
+                _advance_eye_followups(vault, db, ref, eye_report)
     with db:
         db.execute(
             "UPDATE empirical SET state='COMPLETE',report=?,eagle_eye=?,error=NULL WHERE run_id=? AND name=?",

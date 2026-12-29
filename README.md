@@ -140,3 +140,12 @@ adds a separately versioned, independently verified experimental lane with
 paired control/marker cohorts in human-study and animal-study reference
 contexts. It runs with DREAM and clearly distinguishes computational model
 verification from external biological or clinical validation.
+
+### NOAA buoy evidence expansion
+
+The [NDBC EAGLE EYE adapter](docs/EAGLE_EYE.md#noaa-ndbc-buoy-temperature-adapter)
+retrieves bounded buoy archives, forms UTC-hourly temperature medians without
+imputation, and checks candidates against frozen and adaptive baselines. The
+autonomous empirical service screens the pilot buoy in addition to coastal,
+seismic and biodiversity sources. Realtime readings and later same-buoy
+measurements do not establish independent real-world discovery.

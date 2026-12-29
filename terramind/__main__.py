@@ -199,6 +199,9 @@ def main(argv=None, *, private=False) -> int:
     tess.add_argument("tess")
     sub.add_parser("eagle-eye-tess-results").add_argument("address")
     sub.add_parser("eagle-eye-blindspots").add_argument("address")
+    buoy = sub.add_parser("buoy-acquire", help="Acquire bounded NOAA NDBC buoy observations")
+    buoy.add_argument("station")
+    buoy.add_argument("--timeout", type=int, default=20)
     ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
     ocean.add_argument("station")
     ocean.add_argument("start")
@@ -888,6 +891,10 @@ def main(argv=None, *, private=False) -> int:
                 from .anomaly import replay_analysis
 
                 print("Reproduced:", replay_analysis(vault, args.address))
+            case "buoy-acquire":
+                from .ocean import acquire
+
+                print(acquire(vault, args.station, args.timeout))
             case "ocean-queue":
                 from .queue import AcquisitionQueue
                 from .ocean_observations import request
