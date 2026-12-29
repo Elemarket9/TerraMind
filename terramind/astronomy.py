@@ -8,7 +8,7 @@ from math import isfinite
 import json
 import re
 from urllib.parse import urlsplit
-from .vault import canonical, IntegrityError
+from .vault import canonical, digest, IntegrityError
 
 DECODE = "barsack.kepler-lightcurve.v1"
 SEARCH = "genesis.periodic-dimming.v1"
@@ -391,7 +391,7 @@ def event_depths(t, f, period, epoch, duration):
     return results
 
 
-def challenge_dimming(
+def _evaluate_dimming(
     vault,
     hypothesis,
     holdouts,
@@ -399,6 +399,8 @@ def challenge_dimming(
     positive_fraction=0.75,
     minimum_margin=0.0001,
     minimum_coverage=0.5,
+    *,
+    candidate_index=0,
 ):
     np, _, _, _ = dependencies()
     if (
@@ -414,7 +416,9 @@ def challenge_dimming(
     if h["schema"] != "terramind.dimming-hypothesis.v1":
         raise ValueError("Expected frozen dimming hypothesis")
     replay_dimming(vault, hypothesis)
-    candidate = h["candidates"][0]
+    if type(candidate_index) is not int or not 0 <= candidate_index < len(h["candidates"]):
+        raise ValueError("Invalid frozen candidate index")
+    candidate = h["candidates"][candidate_index]
     period, epoch, duration, train_depth = [
         candidate[k] for k in ("period_days", "epoch_bkjd", "duration_days", "depth_fraction")
     ]
@@ -524,7 +528,7 @@ def challenge_dimming(
         if any(c["status"] == "challenges" for c in checks)
         else "survives_registered_checks"
     )
-    return vault.publish_manifest(
+    return (
         {
             "schema": "terramind.dimming-challenge.v1",
             "algorithm": CHALLENGE,
@@ -538,10 +542,33 @@ def challenge_dimming(
             },
             "checks": checks,
             "verdict": verdict,
-            "events": {"sha256": vault.put(bytes(rows)), "count": len(rows.splitlines())},
+            "events": {"sha256": digest(bytes(rows)), "count": len(rows.splitlines())},
             "interpretation": "Fixed training period/epoch/duration on later quarters; local depth and phase controls, PDC/SAP processing comparison and odd-even diagnostic. Same instrument, no independent planet confirmation or significance claim.",
-        }
+        },
+        bytes(rows),
     )
+
+
+def challenge_dimming(
+    vault,
+    hypothesis,
+    holdouts,
+    minimum_events=5,
+    positive_fraction=0.75,
+    minimum_margin=0.0001,
+    minimum_coverage=0.5,
+):
+    manifest, rows = _evaluate_dimming(
+        vault,
+        hypothesis,
+        holdouts,
+        minimum_events,
+        positive_fraction,
+        minimum_margin,
+        minimum_coverage,
+    )
+    vault.put(rows)
+    return vault.publish_manifest(manifest)
 
 
 def replay_dimming_challenge(vault, address):
