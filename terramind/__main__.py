@@ -255,6 +255,20 @@ def main(argv=None) -> int:
     ps.add_argument("bundle",type=Path);ps.add_argument("--host",default="127.0.0.1")
     ps.add_argument("--port",type=int,default=8765);ps.add_argument("--certificate",type=Path);ps.add_argument("--tls-key",type=Path)
     sub.add_parser("peer-replay",help="Explicit independent offline research replay").add_argument("address")
+    sub.add_parser("invention-capabilities",help="Inspect implemented invention generators and validators")
+    inv=sub.add_parser("invention-propose",help="Archive an inert typed invention JSON")
+    inv.add_argument("file",type=Path)
+    inv_assess=sub.add_parser("invention-assess",help="Record inconclusive status for an unsupported manual invention")
+    inv_assess.add_argument("proposal")
+    inv_plan=sub.add_parser("invention-generate",help="Freeze an environmental telemetry design campaign")
+    inv_plan.add_argument("--training",nargs=3,required=True,metavar=("SNAPSHOT","START","END"))
+    inv_plan.add_argument("--holdout",nargs=3,action="append",required=True,metavar=("SNAPSHOT","START","END"))
+    inv_plan.add_argument("--seed",type=int,default=0)
+    inv_plan.add_argument("--minimum-coverage-ppm",type=int,default=800000)
+    inv_plan.add_argument("--minimum-savings-ppm",type=int,default=200000)
+    inv_plan.add_argument("--minimum-gain-ppm",type=int,default=50000)
+    for command in ("invention-screen","invention-confirm","invention-replay","invention-adapt"):
+        sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -502,6 +516,35 @@ def main(argv=None) -> int:
             case "peer-replay":
                 from .peer import replay_peer
                 print("Reproduced:",replay_peer(vault,args.address))
+            case "invention-capabilities":
+                from .invention import capabilities
+                print(json.dumps(capabilities(),indent=2))
+            case "invention-propose":
+                from .invention import manual
+                if args.file.stat().st_size > 128*1024:
+                    raise ValueError("Proposal JSON exceeds bound")
+                print(manual(vault,json.loads(args.file.read_text(encoding="utf-8"))))
+            case "invention-assess":
+                from .invention import assess_unregistered
+                print(assess_unregistered(vault,args.proposal))
+            case "invention-generate":
+                from .invention import generate
+                part=lambda x:dict(zip(("source","start","end"),x))
+                print(generate(vault,part(args.training),[part(x) for x in args.holdout],args.seed,
+                               minimum_coverage_ppm=args.minimum_coverage_ppm,
+                               minimum_savings_ppm=args.minimum_savings_ppm,minimum_gain_ppm=args.minimum_gain_ppm))
+            case "invention-screen":
+                from .invention import screen
+                print(screen(vault,args.address))
+            case "invention-confirm":
+                from .invention import confirm
+                print(confirm(vault,args.address))
+            case "invention-adapt":
+                from .invention import adapt
+                print(adapt(vault,args.address))
+            case "invention-replay":
+                from .invention import replay as replay_invention
+                print("Reproduced:",replay_invention(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

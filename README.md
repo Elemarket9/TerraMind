@@ -44,7 +44,7 @@ The initial Phase 1 pipeline uses an independently operated local Vault and a wo
 
 ## Invention research direction
 
-The [Invention Engine specification](docs/INVENTION_ENGINE.md) expands the research contract beyond equations to materials, devices, theories, systems and algorithms, on Earth and beyond. This is a proposed next milestone, not an implemented capability or a claim of novel inventions.
+The [Invention Engine specification](docs/INVENTION_ENGINE.md) expands the research contract beyond equations to materials, devices, theories, systems and algorithms, on Earth and beyond. The [first executable milestone](docs/INVENTION_IMPLEMENTATION.md) now archives typed invention proposals, evaluates telemetry system designs using real observations and strong baselines, and replays existing formula/theory assessments. Other domain validators remain unimplemented; no novel invention is claimed.
 
 ## Local-first operation
 

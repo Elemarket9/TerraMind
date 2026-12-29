@@ -68,3 +68,10 @@ accuracy, new scientific law or distributed training is claimed.
 Keep the raw lawful observations and rejected hypotheses in the Vault.
 Never interpret an anomaly candidate as an established explanation or a public
 safety warning without independent validation. No predetermined finish dates.
+
+## Invention research
+
+- `dream.telemetry-policy-grid.v1`: frozen, seeded compositional search over 80 typed system policies.
+- `challenger.telemetry-replay.v1`: causal selective relay evaluation, exact comparison with 314 fixed baselines, frozen holdouts and archived negative controls.
+- `challenger.legacy-research-adapter.v1`: replay and preserve existing symbolic and astronomical conclusions.
+- Unsupported typed proposals remain inconclusive. See [implementation and real evidence](INVENTION_IMPLEMENTATION.md).

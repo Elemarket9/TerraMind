@@ -132,6 +132,10 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if isinstance(value.get("schema"), str) and value["schema"].startswith("terramind.invention-"):
+            from .invention import validate_manifest
+            validate_manifest(value)
+            return
         if value.get("schema") in ("terramind.raster.v1","terramind.raster-analysis.v1"):
             arrays=value.get("arrays")
             if not isinstance(arrays,dict) or not arrays or len(arrays)>16:
@@ -387,6 +391,10 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value["schema"].startswith("terramind.invention-"):
+            from .invention import blob_refs
+            yield from blob_refs(value)
+            return
         if value["schema"] in ("terramind.raster.v1","terramind.raster-analysis.v1"):
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
@@ -449,6 +457,10 @@ class Vault:
             if (manifest["schema"] == "terramind.acquisition.v1"
                     and size != manifest["byte_size"]):
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"].startswith("terramind.invention-"):
+            from .invention import verify_links
+            verify_links(self, manifest)
+            return manifest
         if manifest["schema"] in ("terramind.raster.v1","terramind.raster-analysis.v1"):
             for descriptor in manifest["arrays"].values():
                 if self.verify_blob(descriptor["sha256"])!=descriptor["byte_size"]:
