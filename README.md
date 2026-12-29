@@ -140,3 +140,8 @@ adds a separately versioned, independently verified experimental lane with
 paired control/marker cohorts in human-study and animal-study reference
 contexts. It runs with DREAM and clearly distinguishes computational model
 verification from external biological or clinical validation.
+
+
+## Independent observational evidence expansion
+
+The [observational evidence labs](docs/OBSERVATIONAL_EVIDENCE.md) independently analyze public aggregate HIV treatment-access estimates and provenance-qualified edible-leaf mineral reference records. They use frozen held-out observations, alternative baselines, independent calculation, and immutable source/report replay. They do not make biological intervention or clinical claims, and the authorized source files stay local.
