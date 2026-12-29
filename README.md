@@ -30,13 +30,17 @@ TerraMind is an independent scientific discovery project. Its mission is to lear
 
 ## First implementation target
 
-Build a small, reproducible Earth-observation pipeline and flood-discovery benchmark using public or authorized Ghana-region data. Start with immutable observation manifests, quality checks, chronological and geographic holdouts, baseline forecasts, anomaly detection, and a prediction registry. Use CPU-friendly methods before scaling to GPU-intensive training.
+Build a small, reproducible Earth-observation pipeline and flood-discovery benchmark using public or authorized Earth observations from configurable regions worldwide. Start with immutable observation manifests, quality checks, chronological and geographic holdouts, baseline forecasts, anomaly detection, and a prediction registry. Use CPU-friendly methods before scaling to GPU-intensive training.
 
 Candidate public sources: [NASA Earthdata](https://search.earthdata.nasa.gov/) and [USGS Earthquake Catalog](https://earthquake.usgs.gov/data/catalog/). Preserve dataset license terms; do not redistribute restricted data.
 
 ## Research autonomy and accountability
 
 TerraMind is free to investigate scientific hypotheses and challenge its own conclusions. External actions, access permissions and deployments remain governed. Defensive cybersecurity research is limited to owned or explicitly authorized systems, with isolated testing and coordinated vulnerability disclosure. Public-safety concerns are assessed against verified, lawfully obtained evidence for qualified human review and lawful reporting; no mass surveillance or automated accusations. Do not publish personal data, credentials or undisclosed vulnerabilities.
+
+## Local-first operation
+
+Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.
 
 ## Open source and contribution
 
