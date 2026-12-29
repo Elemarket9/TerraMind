@@ -183,6 +183,11 @@ def main(argv=None, *, private=False) -> int:
     sky.add_argument("catalog")
     sky.add_argument("holdouts", nargs="+")
     sub.add_parser("eagle-eye-sky-results").add_argument("address")
+    tess = sub.add_parser("eagle-eye-tess", help="Verify frozen Kepler signal on TESS photometry")
+    tess.add_argument("sky")
+    tess.add_argument("crossmatch")
+    tess.add_argument("tess")
+    sub.add_parser("eagle-eye-tess-results").add_argument("address")
     sub.add_parser("eagle-eye-blindspots").add_argument("address")
     ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
     ocean.add_argument("station")
@@ -825,6 +830,17 @@ def main(argv=None, *, private=False) -> int:
                 from .eagle_eye import replay as replay_eagle
 
                 print("Reproduced:", replay_eagle(vault, args.address))
+            case "eagle-eye-tess":
+                from .eagle_eye_tess import run as tess_run
+
+                print(tess_run(vault, args.sky, args.crossmatch, args.tess))
+            case "eagle-eye-tess-results":
+                from .eagle_eye_tess import SCHEMA as TESS_SCHEMA
+
+                report = vault.verify(args.address)
+                if report["schema"] != TESS_SCHEMA:
+                    raise ValueError("Expected TESS follow-up report")
+                print(json.dumps(report["result"], indent=2, sort_keys=True))
             case "eagle-eye-blindspots":
                 from .eagle_eye import blindspots
 

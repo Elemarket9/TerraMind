@@ -1,0 +1,71 @@
+# EAGLE EYE autonomous sky survey
+
+A separate, unattended archive-research worker. It starts a job immediately
+on launch and alternates between:
+
+- A keyset cursor over NASA's Kepler stellar catalog. Three observation
+  archives are selected from filenames before photometry is inspected.
+  A training-only periodic dimming shortlist is challenged on two later
+  Kepler quarters and compared against the KOI catalog. Surviving candidates
+  trigger an exact KIC-to-TIC catalog lookup and a bounded TESS SPOC search.
+- A rotating grid of 648 sky tiles (10-degree coordinate spacing, 8-degree
+  cone query). Each job samples at most one target from the first returned
+  MAST page, using two photometric processing channels and training,
+  calibration and holdout windows. No tile is claimed to be fully surveyed.
+
+TESS photometry must independently match the catalog target and archive
+filename, have valid FITS checksums, declared barycentric TDB timing and
+valid cadence/quality information. The Kepler training ephemeris is frozen:
+no re-fitting on TESS. Both PDC and SAP must exhibit recurring dimming at the
+predicted phase relative to off-phase controls. PDC and SAP share an
+instrument; agreement is not two telescope detections. Missing coverage,
+ambiguous target identity, known periods, and non-reproduction are retained.
+A positive cross-telescope result is evidence of a repeated signal, not
+confirmation of a planet. Blends, timing drift, stellar activity and
+catalog errors remain possible. The service never controls telescopes,
+claims comprehensive sky coverage, or publishes findings automatically.
+
+## Linux or cloud VM
+
+Run the dedicated worker rather than changing the standard development
+service:
+
+```sh
+docker compose -f compose.sky.yaml up -d --build
+docker compose -f compose.sky.yaml logs -f sky-watch
+docker compose -f compose.sky.yaml exec sky-watch python -m terramind.sky_watch --status
+```
+
+Alternatively:
+
+```sh
+python -m pip install -r requirements-astronomy.txt
+python -m terramind.sky_watch --vault .terramind-sky
+python -m terramind.sky_watch --vault .terramind-sky --status
+```
+
+Use `--once` for one scheduling step; `--poll` controls the interval (default
+3600 seconds). The default soft storage budget is 20 GiB with 512 MiB free
+space reserve; configure with `--max-bytes`. The service requires a private
+owner-only directory, HTTPS access to public scientific archives, and a
+persistent volume. Provider requests and retries are bounded. A SQLite ledger
+records the job cursor, failures, and immutable acquisition/report addresses;
+restarts reuse verified artifacts. Integrity failures pause the survey
+for inspection. Provider outages are not reported as scientific findings.
+Status shows the most recent 20 jobs including their exact reason codes.
+
+Replay an independent follow-up from the archived inputs without network:
+
+```sh
+python -m terramind --vault .terramind-sky eagle-eye-tess SKY_REPORT TIC_ACQUISITION TESS_ACQUISITION
+python -m terramind --vault .terramind-sky eagle-eye-tess-results FOLLOWUP_REPORT
+```
+
+The rotating sampler is not an exhaustive or live sky monitor. It searches
+existing public photometry, cannot observe unmeasured regions, and may detect
+signals already known to other catalogs. The archive replay tests use
+simulated FITS and metadata; live provider availability and coverage must be
+verified on the deployment host.
+
+Provider documentation: [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/),
+[MAST API](https://mast.stsci.edu/api/v0/), [TESS archive](https://archive.stsci.edu/missions-and-data/tess).

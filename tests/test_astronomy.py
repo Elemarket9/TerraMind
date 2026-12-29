@@ -1,20 +1,20 @@
 """Isolated simulated FITS fixtures test mechanics, never discovery evidence."""
 
-from pathlib import Path
 import importlib.util
 import tempfile
 import unittest
+from pathlib import Path
 
-from terramind.vault import Vault, digest, IntegrityError
 from terramind.astronomy import (
-    decode_kepler,
-    replay_kepler,
-    discover_dimming,
-    replay_dimming,
     challenge_dimming,
-    replay_dimming_challenge,
+    decode_kepler,
+    discover_dimming,
     event_depths,
+    replay_dimming,
+    replay_dimming_challenge,
+    replay_kepler,
 )
+from terramind.vault import IntegrityError, Vault, digest
 
 SCIENCE = all(importlib.util.find_spec(n) is not None for n in ("numpy", "astropy"))
 
@@ -196,6 +196,39 @@ class AstronomyTests(unittest.TestCase):
             result["candidates"][0]["outcome"], "UNMATCHED_REQUIRES_INDEPENDENT_OBSERVATIONS"
         )
         self.assertFalse(result["independent_instrument_verified"])
+
+        # End-to-end independent instrument semantic replay. All bytes in
+        # this test are fabricated FITS/catalog fixtures, never observations.
+        from unittest.mock import patch
+
+        from test_sky_watch import URL, fixture
+
+        from terramind import eagle_eye_tess, sky_sources
+
+        def acquire(url, provider, data, limit=sky_sources.META_LIMIT):
+            return sky_sources.archive(self.v, url, provider, limit, fetcher=lambda *_: (data, {}))
+
+        with (
+            patch("terramind.online_research._pace"),
+            patch("terramind.online_research._cooldown", return_value=0),
+        ):
+            match = acquire(
+                sky_sources.crossmatch_url(self.target),
+                "NASA-MAST-TIC",
+                canonical({"status": "COMPLETE", "data": [{"KIC": self.target, "ID": 12}]}),
+            )
+            independent = acquire(URL, "NASA-MAST-TESS", fixture(), sky_sources.FITS_LIMIT)
+            followup = eagle_eye_tess.run(self.v, report, match, independent)
+            evidence = self.v.verify(followup)
+            self.assertFalse(evidence["result"]["planet_confirmed"])
+            self.assertIn(
+                evidence["result"]["candidates"][0]["outcome"],
+                ("CROSS_TELESCOPE_SIGNAL_REPRODUCED", "NOT_REPRODUCED_OR_EPHEMERIS_DRIFT"),
+            )
+            evidence["result"]["planet_confirmed"] = True
+            invalid = self.v.publish_manifest(evidence)
+            with self.assertRaises(IntegrityError):
+                self.v.verify(invalid)
         with self.assertRaises(ValueError):
             eagle_eye_sky.run(self.v, hypothesis, [train, holdouts[0]], catalog)
 
