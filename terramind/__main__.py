@@ -120,6 +120,13 @@ def main(argv=None) -> int:
         association.add_argument("--"+field,required=True)
     association.add_argument("--minimum",type=int,default=60)
     sub.add_parser("replay-temporal",help="Replay seasonal or association analysis").add_argument("address")
+    sub.add_parser("decode-solar",help="Decode optical sunspot or solar radio observations").add_argument("address")
+    sub.add_parser("replay-solar",help="Replay a solar series").add_argument("address")
+    sub.add_parser("register-challenge",help="Archive a fixed challenge protocol before evaluation").add_argument("plan",type=Path)
+    challenge=sub.add_parser("challenge",help="Evaluate evidence and counterevidence against a fixed protocol")
+    for name in ("plan","left","right"):
+        challenge.add_argument(name)
+    sub.add_parser("replay-challenge",help="Reproduce a challenge report").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -230,6 +237,25 @@ def main(argv=None) -> int:
             case "replay-analysis":
                 from .anomaly import replay_analysis
                 print("Reproduced:",replay_analysis(vault,args.address))
+            case "decode-solar":
+                from .solar import decode_solar
+                print(decode_solar(vault,args.address))
+            case "replay-solar":
+                from .solar import replay_solar
+                print("Reproduced:",replay_solar(vault,args.address))
+            case "register-challenge":
+                from .challenger import register_plan
+                with args.plan.open("rb") as file:
+                    raw=file.read(16385)
+                if len(raw)>16384:
+                    raise ValueError("Challenge plan exceeds size bound")
+                print(register_plan(vault,json.loads(raw)))
+            case "challenge":
+                from .challenger import challenge
+                print(challenge(vault,args.plan,args.left,args.right))
+            case "replay-challenge":
+                from .challenger import replay_challenge
+                print("Reproduced:",replay_challenge(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

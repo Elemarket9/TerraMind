@@ -170,6 +170,27 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") == "terramind.challenge-plan.v1":
+            from .challenger import validate_plan
+            validate_plan(value)
+            return
+        if value.get("schema") in ("terramind.daily-series.v1","terramind.challenge-report.v1"):
+            daily=value["schema"]=="terramind.daily-series.v1"
+            descriptor=value.get("rows" if daily else "support_rows")
+            inputs=value.get("inputs")
+            if not daily and not isinstance(inputs,list):
+                raise IntegrityError("Invalid challenge input references")
+            refs=[value.get("source_acquisition")] if daily else [value.get("plan"),*inputs]
+            if (not isinstance(descriptor,dict) or not isinstance(descriptor.get("sha256"),str)
+                    or not SHA256.fullmatch(descriptor["sha256"]) or type(descriptor.get("count")) is not int
+                    or not 0<=descriptor["count"]<=100000 or len(refs)!=(1 if daily else 3)
+                    or not all(isinstance(x,str) and SHA256.fullmatch(x) for x in refs)
+                    or len(set(refs))!=len(refs)
+                    or value.get("algorithm")!=("barsack.solar-daily.v1" if daily else "challenger.daily-association.v1")):
+                raise IntegrityError("Invalid daily or challenge manifest")
+            if not daily and value.get("verdict") not in ("insufficient_evidence","criteria_not_met","survives_registered_checks"):
+                raise IntegrityError("Invalid challenge verdict")
+            return
         if value.get("schema") in ("terramind.lightning.v1","terramind.scene-context.v1"):
             lightning=value["schema"]=="terramind.lightning.v1"
             rows=value.get("rows")
@@ -274,6 +295,11 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"]=="terramind.challenge-plan.v1":
+            return
+        if value["schema"] in ("terramind.daily-series.v1","terramind.challenge-report.v1"):
+            yield value["rows" if value["schema"]=="terramind.daily-series.v1" else "support_rows"]["sha256"]
+            return
         if value["schema"] in ("terramind.lightning.v1","terramind.scene-context.v1"):
             yield value["rows"]["sha256"]
             return
@@ -321,6 +347,26 @@ class Vault:
                             or raster["grid_identity"]!=manifest.get("grid_identity")
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
+                    self.verify(ref)
+        if manifest["schema"] in ("terramind.daily-series.v1","terramind.challenge-report.v1"):
+            daily=manifest["schema"]=="terramind.daily-series.v1"
+            rows=manifest["rows" if daily else "support_rows"]
+            if self.verify_blob(rows["sha256"])>64*1024*1024 or len(self.get(rows["sha256"]).splitlines())!=rows["count"]:
+                raise IntegrityError("Daily or challenge artifact bound/count mismatch")
+            if daily:
+                source=self.manifest(manifest["source_acquisition"])
+                if source["schema"]!="terramind.acquisition.v1" or source["provider"]!=manifest.get("provider"):
+                    raise IntegrityError("Solar acquisition provenance mismatch")
+                self.verify(manifest["source_acquisition"])
+            else:
+                p=self.manifest(manifest["plan"])
+                if p["schema"]!="terramind.challenge-plan.v1":
+                    raise IntegrityError("Expected registered challenge plan")
+                self.verify(manifest["plan"])
+                for ref in manifest["inputs"]:
+                    source=self.manifest(ref)
+                    if source["schema"] not in ("terramind.daily-series.v1","terramind.temporal.v1"):
+                        raise IntegrityError("Invalid challenge source")
                     self.verify(ref)
         if manifest["schema"] in ("terramind.lightning.v1","terramind.scene-context.v1"):
             if self.verify_blob(manifest["rows"]["sha256"])>64*1024*1024:
