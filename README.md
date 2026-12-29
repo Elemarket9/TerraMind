@@ -1,0 +1,45 @@
+# TerraMind — Genesis
+
+**An open-source intelligence for the unknown.**
+
+TerraMind is an independent scientific discovery project. Its mission is to learn from observations, detect overlooked patterns, formulate falsifiable hypotheses, and issue evidence-based predictions and warnings. Anyone can challenge its conclusions. Neither human authority nor machine confidence substitutes for evidence.
+
+> No theory is beyond questioning. No discovery is exempt from verification.
+
+## Research principles
+
+- **BARSACK:** Begin with observations rather than textbook conclusions. Preserve provenance, timestamps, calibration, units, missingness, uncertainty, and unusual readings. Raw observations are not automatically accurate.
+- **GENESIS:** Learn structure through self-supervised and unsupervised models. Develop testable candidate explanations without assuming conventional theories are correct.
+- **UNLEARN:** Test both existing and new hypotheses against independent observations, strong baselines, negative controls, and alternative explanations. Revise beliefs when evidence warrants it.
+- **DREAM:** Explore candidate relationships offline and distinguish speculative hypotheses from observed evidence.
+- **VAULT:** Keep lawful, reproducible records of data, anomalous observations, experiments, rejected hypotheses, and model versions for reanalysis.
+- **CHALLENGER:** Invite independent reproduction and adversarial scientific review. Evaluate on unseen periods and regions, control for multiple comparisons, and publish failures as well as successes.
+- **ORACLE:** Record probabilistic forecasts before the outcome; track calibration, lead time, false alarms, and missed events.
+
+## Evidence-gated roadmap
+
+| Phase | Mission | Evidence required to advance |
+| --- | --- | --- |
+| 1 — Barsack Foundation | Raw observations, reproducible ingestion and provenance, anomaly memory. | Independently reproducible data pipeline; quality checks, data rights and deterministic test suite pass. |
+| 2 — Genesis Discovery | Hypothesis discovery, isolated research sandbox, Dream and Vault. | A genuinely novel, independently replicated discovery that improves on established baselines; a candidate law requires rigorous scientific validation. |
+| 3 — Evolution Engine | Continuous learning, community experiments and model evolution. | Independent evaluation, reproducible versioned updates, rollback and safe isolated experiments. |
+| 4 — Human Problems | Investigate unresolved scientific and environmental challenges, including potential health and plant research. | Domain-specific evidence, independently validated results, and appropriate ethical and clinical review before health claims or recommendations. |
+| 5 — Beyond Earth | Study space observations and explore hypotheses concerning Mars, exoplanets and other astronomical systems. | Reproducible predictions and validation with independent observations. |
+
+**No deadlines. A phase ends when TerraMind proves it is ready.**
+
+## First implementation target
+
+Build a small, reproducible Earth-observation pipeline and flood-discovery benchmark using public or authorized Ghana-region data. Start with immutable observation manifests, quality checks, chronological and geographic holdouts, baseline forecasts, anomaly detection, and a prediction registry. Use CPU-friendly methods before scaling to GPU-intensive training.
+
+Candidate public sources: [NASA Earthdata](https://search.earthdata.nasa.gov/) and [USGS Earthquake Catalog](https://earthquake.usgs.gov/data/catalog/). Preserve dataset license terms; do not redistribute restricted data.
+
+## Research autonomy and accountability
+
+TerraMind is free to investigate scientific hypotheses and challenge its own conclusions. External actions, access permissions and deployments remain governed. Defensive cybersecurity research is limited to owned or explicitly authorized systems, with isolated testing and coordinated vulnerability disclosure. Public-safety concerns are assessed against verified, lawfully obtained evidence for qualified human review and lawful reporting; no mass surveillance or automated accusations. Do not publish personal data, credentials or undisclosed vulnerabilities.
+
+## Open source and contribution
+
+This is a public research project, currently at the **Phase 1 foundation / design** stage, not a trained model or operational warning system. Research code, reproducible experiments, evaluation results and openly licensed artifacts are intended to be available to the community. Contributions should include evidence, tests, clear limitations and replication instructions. Disagreements are welcome when testable and evidence-based.
+
+Licensed under the [Apache License 2.0](LICENSE).
