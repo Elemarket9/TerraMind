@@ -287,6 +287,7 @@ def main(argv=None, *, private=False) -> int:
     plant.add_argument("--seed",type=int,default=0)
     for command in ("plant-screen","plant-confirm","plant-replay"):
         sub.add_parser(command).add_argument("address")
+    sub.add_parser("mineral-atlas",help="List mineral research reach and sourced established medicine context")
     sub.add_parser("world-capabilities",help="List registered counterfactual world laboratories")
     portfolio=sub.add_parser("research-plan",help="Freeze a cross-domain DREAM research portfolio")
     portfolio.add_argument("--models",nargs="+",help="Registered model IDs; defaults to all")
@@ -645,6 +646,9 @@ def main(argv=None, *, private=False) -> int:
             case "research-replay":
                 from .research_portfolio import replay
                 print("Reproduced:",replay(vault,args.address))
+            case "mineral-atlas":
+                from .minerals import atlas
+                print(json.dumps(atlas(),indent=2))
             case "world-capabilities":
                 from .worlds import capabilities
                 print(json.dumps(capabilities(),indent=2))
