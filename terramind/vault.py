@@ -170,6 +170,24 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.wild-dream.v1","terramind.wild-screen.v1","terramind.wild-confirmation.v1"):
+            kind=value["schema"]
+            algo={"terramind.wild-dream.v1":"dream.wide-search.v1","terramind.wild-screen.v1":"challenger.cold-screen.v1","terramind.wild-confirmation.v1":"challenger.cold-confirm.v1"}[kind]
+            if kind=="terramind.wild-confirmation.v1":
+                holdouts=value.get("holdouts")
+                if not isinstance(holdouts,list) or not 1<=len(holdouts)<=8:
+                    raise IntegrityError("Invalid wide DREAM holdouts")
+                refs=[value.get("screen"),*holdouts]
+            else:
+                refs=[value.get("training" if kind=="terramind.wild-dream.v1" else "proposal")]
+                desc=value.get("trace" if kind=="terramind.wild-dream.v1" else "rows")
+                if (not isinstance(desc,dict) or not isinstance(desc.get("sha256"),str) or not SHA256.fullmatch(desc["sha256"])
+                        or type(desc.get("count")) is not int or not 0<=desc["count"]<=5000):
+                    raise IntegrityError("Invalid wide DREAM evidence")
+            if (value.get("algorithm")!=algo or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in refs)
+                    or len(set(refs))!=len(refs)):
+                raise IntegrityError("Invalid wide DREAM manifest")
+            return
         if value.get("schema") == "terramind.evolution-assessment.v1":
             rows=value.get("rows")
             refs=[value.get(k) for k in ("incumbent","candidate","source")]
@@ -373,6 +391,10 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.wild-dream.v1","terramind.wild-screen.v1","terramind.wild-confirmation.v1"):
+            if value["schema"]!="terramind.wild-confirmation.v1":
+                yield value["trace" if value["schema"]=="terramind.wild-dream.v1" else "rows"]["sha256"]
+            return
         if value["schema"]=="terramind.evolution-assessment.v1":
             yield value["rows"]["sha256"]
             return
@@ -444,6 +466,19 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"] in ("terramind.wild-dream.v1","terramind.wild-screen.v1","terramind.wild-confirmation.v1"):
+            kind=manifest["schema"]
+            if kind=="terramind.wild-confirmation.v1":
+                refs=[(manifest["screen"],"terramind.wild-screen.v1"),*[(ref,"terramind.kepler.v1") for ref in manifest["holdouts"]]]
+            else:
+                refs=[(manifest["training"],"terramind.kepler.v1")] if kind=="terramind.wild-dream.v1" else [(manifest["proposal"],"terramind.wild-dream.v1")]
+                desc=manifest["trace" if kind=="terramind.wild-dream.v1" else "rows"]
+                if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:
+                    raise IntegrityError("Wide DREAM trace count/bound mismatch")
+            for ref,expected in refs:
+                if self.manifest(ref)["schema"]!=expected:
+                    raise IntegrityError("Wide DREAM source provenance mismatch")
+                self.verify(ref)
         if manifest["schema"]=="terramind.evolution-assessment.v1":
             desc=manifest["rows"]
             if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:

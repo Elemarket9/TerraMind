@@ -41,6 +41,8 @@ from scientific learning methods.
 | Frozen formula shared-support counterevidence against baselines and shifted inputs | `challenge-formula` |
 | Matched evidence-gated model version comparison, rejection or research-only promotion | `evolution-retrain`, `evolution-assess`, `evolution-apply` |
 | Transactional append-only local registry, spent-evidence fencing and audited rollback | `evolution-status`, `evolution-rollback` |
+| Seeded wide nonlinear expression exploration, training-scored mutation and conceptual docket | `wild-dream`, `replay-wild` |
+| Exhaustive cold candidate screening and frozen-shortlist later confirmation | `cold-screen`, `cold-confirm` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
