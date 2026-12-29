@@ -23,8 +23,8 @@ TRACE_LIMIT=16*1024*1024
 
 
 def registry():
-    from . import physics_world, earth_world, math_world, cs_two_sat, plant_world
-    return {m.MODEL:m for m in (physics_world, earth_world, math_world, cs_two_sat, plant_world)}
+    from . import physics_world, earth_world, math_world, cs_two_sat, plant_world, orbit_world
+    return {m.MODEL:m for m in (physics_world, earth_world, math_world, cs_two_sat, plant_world, orbit_world)}
 
 
 def model(name):
@@ -47,6 +47,10 @@ def definition(name,parameters,protocol,claim,created_at,seed=0,parent=None):
 
 def validate(m):
     kind=m.get("schema")
+    from . import research_portfolio
+    if kind in research_portfolio.SCHEMAS:
+        research_portfolio.validate(m)
+        return
     if isinstance(kind,str) and (kind.startswith("terramind.world-evolution-") or kind in ("terramind.world-prediction.v1","terramind.world-repair-audit.v1")):
         from .world_evolution import validate as evolution_validate
         evolution_validate(m)
@@ -92,6 +96,9 @@ def validate(m):
 
 def manifest_refs(m):
     k=m["schema"]
+    from . import research_portfolio
+    if k in research_portfolio.SCHEMAS:
+        return research_portfolio.manifest_refs(m)
     if k.startswith("terramind.world-evolution-") or k in ("terramind.world-prediction.v1","terramind.world-repair-audit.v1"):
         from .world_evolution import manifest_refs as evolution_refs
         return evolution_refs(m)
@@ -107,6 +114,9 @@ def blob_refs(m):
 
 def verify_links(vault,m):
     k=m["schema"]
+    from . import research_portfolio
+    if k in research_portfolio.SCHEMAS:
+        return research_portfolio.verify_links(vault,m)
     if k.startswith("terramind.world-evolution-") or k in ("terramind.world-prediction.v1","terramind.world-repair-audit.v1"):
         from .world_evolution import verify_links as evolution_links
         evolution_links(vault,m)
@@ -195,6 +205,9 @@ def challenge(vault,root):
 
 def replay(vault,address_):
     m=vault.verify(address_)
+    from . import research_portfolio
+    if m["schema"] == research_portfolio.PROGRESS:
+        return research_portfolio.replay(vault,address_)
     if m["schema"].startswith("terramind.world-evolution-") or m["schema"]=="terramind.world-repair-audit.v1":
         from .world_evolution import replay as evolution_replay
         return evolution_replay(vault,address_)

@@ -62,6 +62,10 @@ The [CS Lab specification](docs/CS_LAB.md) begins with 2-SAT certificates, a pre
 
 The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed path for aggregate health surveillance, benign therapeutic research calibration, settler health modeling, **plant intelligence and agriculture**, and **ecosystems and biodiversity**. The [Plant Medicine Lab](docs/PLANT_MEDICINE_LAB.md) separately defines evidence grading for established plant-derived medicines, inert therapeutic selectivity calibration and protective review. The [Plant Water Systems lab](docs/PLANT_WATER_SYSTEMS.md) implements a bounded resource-controller design search on observed rainfall, with hypothetical plant response and conservation checks. The [Virtual Plant Worlds lab](docs/VIRTUAL_PLANT_WORLDS.md) separately tests control-system possibilities wholly inside nine hypothetical environments, without Earth observations. The other scopes remain proposals, not implemented clinical or biological discovery capabilities.
 
+## Cross-domain research
+
+The [research portfolio engine](docs/RESEARCH_PORTFOLIOS.md) freezes a multi-laboratory research plan, checkpoints every completed campaign, and replays the scoped results. A new natural-orbit space model compares numerical trajectories with the analytic Kepler solution.
+
 ## Local-first operation
 
 For unpublished local experiments, use the [private offline research profile](docs/PRIVATE_RESEARCH.md). It maintains a separate local Vault, blocks external acquisition and sharing in that profile, and preserves independent scientific replay.

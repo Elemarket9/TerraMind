@@ -28,6 +28,7 @@ invention-generate invention-screen invention-confirm invention-replay
 invention-adapt water-generate water-screen water-confirm water-replay
 plant-generate plant-screen plant-confirm plant-replay world-capabilities
 world-create world-generate world-challenge world-replay world-evolve-plan
+research-plan research-run research-status research-replay
 world-evolve-run world-evolve-assess world-evolution-replay world-repair-audit
 transfer-policy transfer-dossier transfer-event transfer-import-event
 transfer-register transfer-status transfer-untrust transfer-feedback transfer-replay

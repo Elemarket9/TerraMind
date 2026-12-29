@@ -288,6 +288,13 @@ def main(argv=None, *, private=False) -> int:
     for command in ("plant-screen","plant-confirm","plant-replay"):
         sub.add_parser(command).add_argument("address")
     sub.add_parser("world-capabilities",help="List registered counterfactual world laboratories")
+    portfolio=sub.add_parser("research-plan",help="Freeze a cross-domain DREAM research portfolio")
+    portfolio.add_argument("--models",nargs="+",help="Registered model IDs; defaults to all")
+    portfolio.add_argument("--seeds",type=int,nargs="+",default=[0])
+    advance=sub.add_parser("research-run",help="Advance a plan or resume a durable research checkpoint")
+    advance.add_argument("address");advance.add_argument("--limit",type=int,default=1)
+    sub.add_parser("research-status",help="Inspect per-domain progress and verdicts").add_argument("address")
+    sub.add_parser("research-replay",help="Replay all assessed portfolio campaigns").add_argument("address")
     world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
     world_create.add_argument("file",type=Path)
     world_gen=sub.add_parser("world-generate",help="Generate a frozen, typed world campaign")
@@ -624,6 +631,19 @@ def main(argv=None, *, private=False) -> int:
                 print(confirm(vault,args.address))
             case "plant-replay":
                 from .plant import replay
+                print("Reproduced:",replay(vault,args.address))
+            case "research-plan":
+                from .research_portfolio import freeze
+                print(freeze(vault,args.models,args.seeds))
+            case "research-run":
+                from .research_portfolio import advance
+                for checkpoint in advance(vault,args.address,args.limit):
+                    print(checkpoint,flush=True)
+            case "research-status":
+                from .research_portfolio import status
+                print(json.dumps(status(vault,args.address),indent=2))
+            case "research-replay":
+                from .research_portfolio import replay
                 print("Reproduced:",replay(vault,args.address))
             case "world-capabilities":
                 from .worlds import capabilities
