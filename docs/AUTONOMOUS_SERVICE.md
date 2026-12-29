@@ -26,7 +26,7 @@ They do not depend on another worker's health, completion, or network response.
 Each uses its own persistent volume, process and restart policy. DREAM has no
 network interface; a source timeout does not stall it. The sky worker keeps
 raw observations moving while catalog metadata retries are queued separately.
-The local portfolio defaults to processing all 24 campaigns before the
+The local portfolio defaults to processing all registered campaigns before the
 next online batch. Each individual lab continues according to its evidence
 and resource budget; this is not a promise of continuous new discoveries.
 
@@ -80,7 +80,7 @@ an unreliable network filesystem.
 ## What happens automatically
 
 1. Create an immutable research-cycle plan for every registered world
-   (currently 24 campaigns with one seed, plus 48 public metadata requests).
+   (currently 25 campaigns with one seed, plus 50 public metadata requests).
 2. Start a local batch and a bounded internet batch immediately. Existing
    Challenger and Vault verification and per-provider cooldowns remain active.
 3. Independently fetch the two approved botanical/wildlife observations
@@ -99,7 +99,7 @@ Default configuration:
 | --- | --- | --- |
 | Idle poll | TERRAMIND_POLL_SECONDS | 30 s |
 | Interval after completed cycle | TERRAMIND_CYCLE_SECONDS | 24 h |
-| Local campaigns per batch | TERRAMIND_LOCAL_BATCH | 2 (24 in Compose) |
+| Local campaigns per batch | TERRAMIND_LOCAL_BATCH | 2 (32 in Compose; covers all registered models) |
 | Public metadata jobs per batch | TERRAMIND_ONLINE_BATCH | 2 |
 | Records per query | TERRAMIND_METADATA_ROWS | 3 |
 | Network timeout | TERRAMIND_TIMEOUT_SECONDS | 15 s |

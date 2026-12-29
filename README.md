@@ -126,3 +126,12 @@ the registered scientific laboratories while acquisition runs separately.
 Completed Challenger verdicts seed new, immutable revisions and contrast
 experiments; duplicate hypotheses do not count as progress. Each isolated
 laboratory has its own durable frontier, replayable evidence and budget.
+
+
+### Virtual Preclinical Lab
+
+The [reference cohort qualification lab](docs/VIRTUAL_PRECLINICAL_LAB.md)
+adds a separately versioned, independently verified experimental lane with
+paired control/marker cohorts in human-study and animal-study reference
+contexts. It runs with DREAM and clearly distinguishes computational model
+verification from external biological or clinical validation.

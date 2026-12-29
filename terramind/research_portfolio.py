@@ -14,7 +14,7 @@ from . import worlds
 PLAN = "terramind.world-portfolio-plan.v1"
 PROGRESS = "terramind.world-portfolio-progress.v1"
 SCHEMAS = (PLAN, PROGRESS)
-MAX_CAMPAIGNS = 24
+MAX_CAMPAIGNS = 32
 
 
 def _selections(models, seeds):

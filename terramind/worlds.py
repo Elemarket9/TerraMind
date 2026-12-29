@@ -47,6 +47,7 @@ def registry():
         cosmology_world,
         marine_ecosystem_world,
         biology_worlds,
+        preclinical_world,
     )
 
     return {
@@ -68,6 +69,7 @@ def registry():
             cosmology_world,
             marine_ecosystem_world,
             *biology_worlds.ENGINES,
+            preclinical_world,
         )
     }
 
@@ -189,6 +191,8 @@ def validate(m):
             )
         )
         require(m["verdict"] in allowed, "Verdict exceeds evidence lane")
+        if hasattr(b, "validate_report"):
+            b.validate_report(m)
     else:
         require(
             keys(m, "schema campaign reports counts")
@@ -267,6 +271,9 @@ def verify_links(vault, m):
             w["schema"] == WORLD and w["model"] == m["model"] and w["lane"] == m["lane"],
             "World assessment source mismatch",
         )
+        backend = model(m["model"])
+        if hasattr(backend, "validate_report"):
+            backend.validate_report(m, w)
         desc = m["trace"]
         require(vault.verify_blob(desc["sha256"]) <= TRACE_LIMIT, "World trace exceeds bound")
         require(

@@ -55,6 +55,7 @@ TOPICS = {
     "QUANTUM_MECHANICS": "two level quantum unitary evolution experimental data",
     "COSMOLOGY": "cosmological expansion distance redshift observations",
     "MARINE_ECOSYSTEMS": "marine nutrient cycling ecosystem observations",
+    "VIRTUAL_PRECLINICAL": "computational model verification validation reference inert tracer preclinical studies",
     "CELL_BIOLOGY": "cell turnover homeostasis microscopy observational studies",
     "GENETICS": "neutral population genetics allele frequency survey",
     "MICROBIOLOGY": "environmental microbiome community composition diversity survey",
