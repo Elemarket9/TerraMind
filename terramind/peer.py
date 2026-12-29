@@ -78,6 +78,9 @@ def load_key(path):
 def manifest_dependencies(m):
     """Explicit dependency schema; unknown formats fail closed."""
     s=m["schema"]
+    if s=="terramind.world.v1" or s.startswith("terramind.world-"):
+        from .worlds import manifest_refs
+        return sorted(set(manifest_refs(m)))
     if s.startswith("terramind.invention-"):
         from .invention import manifest_refs
         return sorted(set(manifest_refs(m)))
@@ -386,6 +389,8 @@ def replay_peer(vault,address):
         from .solar import replay_solar as replay
     elif kind=="terramind.challenge-report.v1":
         from .challenger import replay_challenge as replay
+    elif kind in ("terramind.world-report.v1","terramind.world-summary.v1"):
+        from .worlds import replay
     elif kind.startswith("terramind.oracle-"):
         from .oracle import replay_oracle as replay
     elif kind=="terramind.symbolic-proposal.v1":

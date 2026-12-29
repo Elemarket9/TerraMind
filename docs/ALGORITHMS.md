@@ -78,3 +78,8 @@ safety warning without independent validation. No predetermined finish dates.
 
 - `dream.rainwater-reserve-grid.v1`: 108 typed causal nonpotable water allocation controllers with frozen model assumptions.
 - `challenger.rainwater-conservation.v1`: exact integer mass/demand balances, 77 comparators, three sensitivity conditions, disjoint holdouts and replayable daily traces. See [water systems research](WATER_SYSTEMS.md).
+
+## DREAM WORLDS
+
+- `dream.harmonic-world-sweep.v1`: deterministic reference and six counterfactual parameter worlds.
+- `challenger.oscillator-refinement.v1`: three Verlet resolutions, independent RK4, analytic trajectory and energy-conservation checks. See [Physics laboratory](PHYSICS_WORLDS.md).

@@ -48,7 +48,7 @@ The [Invention Engine specification](docs/INVENTION_ENGINE.md) expands the resea
 
 ## Dream Worlds research direction
 
-The [DREAM WORLDS specification](docs/DREAM_WORLDS.md) defines counterfactual physical and Earth-model laboratories, mathematical proof checks, and separate empirical, simulation and first-principles evidence lanes. It is a proposed next milestone, not a claim of implemented simulation or new laws.
+The [DREAM WORLDS specification](docs/DREAM_WORLDS.md) defines counterfactual physical and Earth-model laboratories, mathematical proof checks, and separate empirical, simulation and first-principles evidence lanes. The [first executable physics laboratory](docs/PHYSICS_WORLDS.md) now supports immutable counterfactual worlds, independent numerical/analytic checks and scoped simulation verdicts. No new physical law is claimed.
 
 ## Local-first operation
 
