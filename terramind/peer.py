@@ -78,6 +78,7 @@ def load_key(path):
 def manifest_dependencies(m):
     """Explicit dependency schema; unknown formats fail closed."""
     s=m["schema"]
+    if s=="terramind.ocean-sst-summary.v1":return [m["source"]]
     if s.startswith("terramind.transfer-"):
         from .transfer import manifest_refs
         return sorted(set(manifest_refs(m)))
@@ -133,6 +134,8 @@ def manifest_dependencies(m):
 
 
 def policy_check(m,noncommercial=False):
+    if m["schema"].startswith("terramind.online-research-") or (m["schema"]=="terramind.acquisition.v1" and m.get("provider") in ("CROSSREF","DATACITE")):
+        raise ValueError("Online research metadata is local-only pending reviewed source-rights workflow")
     # Human attestations, trust policies and derived feedback may be private.
     # Only unbound, model-only research dossiers are shareable in this version.
     if m["schema"].startswith("terramind.transfer-") and not (
@@ -400,6 +403,8 @@ def replay_peer(vault,address):
         from .solar import replay_solar as replay
     elif kind=="terramind.challenge-report.v1":
         from .challenger import replay_challenge as replay
+    elif kind=="terramind.ocean-sst-summary.v1":
+        from .ocean import replay
     elif kind=="terramind.transfer-dossier.v1":
         from .transfer import replay
     elif kind in ("terramind.world-report.v1","terramind.world-summary.v1","terramind.world-portfolio-progress.v1",

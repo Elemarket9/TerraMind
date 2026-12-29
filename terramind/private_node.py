@@ -26,9 +26,9 @@ replay-wild cold-screen replay-cold-screen cold-confirm replay-cold-confirm
 peer-import peer-replay invention-capabilities invention-propose invention-assess
 invention-generate invention-screen invention-confirm invention-replay
 invention-adapt water-generate water-screen water-confirm water-replay
-plant-generate plant-screen plant-confirm plant-replay mineral-atlas world-capabilities
+plant-generate plant-screen plant-confirm plant-replay mineral-atlas ocean-summarize ocean-replay world-capabilities
 world-create world-generate world-challenge world-replay world-evolve-plan
-research-plan research-run research-status research-replay ocean-decode ocean-replay
+research-plan research-run research-status research-replay ocean-decode online-plan online-status online-replay
 world-evolve-run world-evolve-assess world-evolution-replay world-repair-audit
 transfer-policy transfer-dossier transfer-event transfer-import-event
 transfer-register transfer-status transfer-untrust transfer-feedback transfer-replay
