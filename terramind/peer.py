@@ -78,6 +78,9 @@ def load_key(path):
 def manifest_dependencies(m):
     """Explicit dependency schema; unknown formats fail closed."""
     s=m["schema"]
+    if s.startswith("terramind.transfer-"):
+        from .transfer import manifest_refs
+        return sorted(set(manifest_refs(m)))
     if s=="terramind.world.v1" or s.startswith("terramind.world-"):
         from .worlds import manifest_refs
         return sorted(set(manifest_refs(m)))
@@ -129,6 +132,11 @@ def manifest_dependencies(m):
 
 
 def policy_check(m,noncommercial=False):
+    # Human attestations, trust policies and derived feedback may be private.
+    # Only unbound, model-only research dossiers are shareable in this version.
+    if m["schema"].startswith("terramind.transfer-") and not (
+            m["schema"]=="terramind.transfer-dossier.v1" and m["policy"] is None and m["prior"] is None):
+        raise ValueError("Private transfer records require a future reviewed disclosure workflow")
     # Raw data rights are not inferred from a signature. This guard rejects
     # known restricted data unless explicit noncommercial acknowledgement.
     if m["schema"]=="terramind.acquisition.v1":
@@ -389,6 +397,8 @@ def replay_peer(vault,address):
         from .solar import replay_solar as replay
     elif kind=="terramind.challenge-report.v1":
         from .challenger import replay_challenge as replay
+    elif kind=="terramind.transfer-dossier.v1":
+        from .transfer import replay
     elif kind in ("terramind.world-report.v1","terramind.world-summary.v1",
                   "terramind.world-evolution-outcome.v1","terramind.world-evolution-chain.v1"):
         from .worlds import replay

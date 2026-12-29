@@ -92,3 +92,5 @@ safety warning without independent validation. No predetermined finish dates.
 
 - `evolution.world-revisions.v1`: evidence-driven numerical/proof refinement, exact conjecture repair, and bounded sequential model transfer.
 - `oracle.local-model-sensitivity.v1`: immutable, model-only prediction issuance and interval/persistence comparison. See [World Evolution](WORLD_EVOLUTION.md).
+
+- Virtual-to-Real transfer: immutable dossier and scoped reviewer attestations, SQLite head fencing, calibration-only effective-oscillator revision; [first handoff implementation](VIRTUAL_TO_REAL_IMPLEMENTATION.md).

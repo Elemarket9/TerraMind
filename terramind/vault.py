@@ -132,6 +132,10 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if isinstance(value.get("schema"),str) and value["schema"].startswith("terramind.transfer-"):
+            from .transfer import validate
+            validate(value)
+            return
         if isinstance(value.get("schema"),str) and (value["schema"]=="terramind.world.v1" or value["schema"].startswith("terramind.world-")):
             from .worlds import validate
             validate(value)
@@ -395,6 +399,8 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value["schema"].startswith("terramind.transfer-"):
+            return
         if value["schema"]=="terramind.world.v1" or value["schema"].startswith("terramind.world-"):
             from .worlds import blob_refs
             yield from blob_refs(value)
@@ -465,6 +471,10 @@ class Vault:
             if (manifest["schema"] == "terramind.acquisition.v1"
                     and size != manifest["byte_size"]):
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"].startswith("terramind.transfer-"):
+            from .transfer import verify_links
+            verify_links(self,manifest)
+            return manifest
         if manifest["schema"]=="terramind.world.v1" or manifest["schema"].startswith("terramind.world-"):
             from .worlds import verify_links
             verify_links(self,manifest)
