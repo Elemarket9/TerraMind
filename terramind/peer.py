@@ -399,7 +399,7 @@ def replay_peer(vault,address):
         from .challenger import replay_challenge as replay
     elif kind=="terramind.transfer-dossier.v1":
         from .transfer import replay
-    elif kind in ("terramind.world-report.v1","terramind.world-summary.v1",
+    elif kind in ("terramind.world-report.v1","terramind.world-summary.v1","terramind.world-portfolio-progress.v1",
                   "terramind.world-evolution-outcome.v1","terramind.world-evolution-chain.v1","terramind.world-repair-audit.v1"):
         from .worlds import replay
     elif kind.startswith("terramind.oracle-"):
