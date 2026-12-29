@@ -127,6 +127,25 @@ def main(argv=None) -> int:
     for name in ("plan","left","right"):
         challenge.add_argument(name)
     sub.add_parser("replay-challenge",help="Reproduce a challenge report").add_argument("address")
+    kep=sub.add_parser("decode-kepler",help="Decode original public Kepler light curve")
+    kep.add_argument("address")
+    kep.add_argument("--mirror",help="Matching public MAST cloud archive acquisition")
+    sub.add_parser("replay-kepler",help="Replay native photometry").add_argument("address")
+    dim=sub.add_parser("discover-dimming",help="Search training-only periodic box-dimming hypotheses")
+    dim.add_argument("training")
+    dim.add_argument("--min-period",type=float,default=0.5)
+    dim.add_argument("--max-period",type=float,default=10.)
+    dim.add_argument("--grid-points",type=int,default=12000)
+    dim.add_argument("--durations",type=float,nargs="+",default=[0.04,0.06,0.08,0.10,0.12,0.16])
+    sub.add_parser("replay-dimming",help="Reproduce GENESIS training search").add_argument("address")
+    dimcheck=sub.add_parser("challenge-dimming",help="Test frozen ephemeris in later quarters")
+    dimcheck.add_argument("hypothesis")
+    dimcheck.add_argument("holdouts",nargs="+")
+    dimcheck.add_argument("--minimum-events",type=int,default=5)
+    dimcheck.add_argument("--positive-fraction",type=float,default=0.75)
+    dimcheck.add_argument("--minimum-margin",type=float,default=0.0001)
+    dimcheck.add_argument("--minimum-coverage",type=float,default=0.5)
+    sub.add_parser("replay-dimming-challenge",help="Replay frozen ephemeris challenge").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -256,6 +275,24 @@ def main(argv=None) -> int:
             case "replay-challenge":
                 from .challenger import replay_challenge
                 print("Reproduced:",replay_challenge(vault,args.address))
+            case "decode-kepler":
+                from .astronomy import decode_kepler
+                print(decode_kepler(vault,args.address,args.mirror))
+            case "replay-kepler":
+                from .astronomy import replay_kepler
+                print("Reproduced:",replay_kepler(vault,args.address))
+            case "discover-dimming":
+                from .astronomy import discover_dimming
+                print(discover_dimming(vault,args.training,args.min_period,args.max_period,args.grid_points,tuple(args.durations)))
+            case "replay-dimming":
+                from .astronomy import replay_dimming
+                print("Reproduced:",replay_dimming(vault,args.address))
+            case "challenge-dimming":
+                from .astronomy import challenge_dimming
+                print(challenge_dimming(vault,args.hypothesis,args.holdouts,args.minimum_events,args.positive_fraction,args.minimum_margin,args.minimum_coverage))
+            case "replay-dimming-challenge":
+                from .astronomy import replay_dimming_challenge
+                print("Reproduced:",replay_dimming_challenge(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

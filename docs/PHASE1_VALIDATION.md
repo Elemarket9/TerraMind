@@ -223,3 +223,41 @@ Verdict `insufficient_evidence`, report
 `1fee985a5238899ff98aa451ce71d8e3097988a410e9671ce3befa8d54598be7`.
 Both exact report addresses reproduced, including independent source replay.
 No global weather explanation or hazard prediction is established.
+
+## GENESIS — real Kepler repeating dimming benchmark (2026-12-29)
+
+Public MAST nominal long-cadence data, KIC 11446443. Target deliberately
+selected as known TrES-2 benchmark, not a new discovery. NASA's catalog
+(https://exoplanetarchive.ipac.caltech.edu/overview/KIC%2011446443) was not
+used as an input to period search.
+
+- Training Q2: 4,354 native rows, 3,515 quality-eligible PDC samples.
+  Primary original bytes (466,560) and official S3 mirror matched SHA-256
+  `6d41c0b2a8784c922789c5ceb53258b795d7b220c6026ff514d86c81dde65e83`.
+  Decoded curve `ee5d44dcadce574fec77379f888b736dad7be44147233086b12041b7fb3d68d0`.
+- Coarse and refined BLS search generated a **2.470599475-day** periodic
+  dimming candidate, duration 0.06 days, depth fraction 0.0109209.
+  Alternatives include half/double/triple periods. Hypothesis frozen before
+  acquiring the later quarters:
+  `30af1a19fa7b24a70f4dfd740deca778b92b277170df8ab57c2b39914e69c013`.
+- Two subsequently acquired holdouts: Q3 (4,370 rows, 3,387 usable PDC/SAP)
+  and Q5 (4,634 rows, 3,758 usable PDC/SAP). Source/mirror copies of each
+  file were byte-identical. Decoded manifests
+  `60c9972639f57ac5eb9f8b3ca1a6d708cbe9f1ec5dba169c2c19139f5bb89c49`,
+  `3c267670fe0181ba89aefdcbb9339d3b7dc51c938ddcdcd177b84d56d1035296`.
+- At the frozen ephemeris, 31 Q3 and 36 Q5 events had adequate support;
+  these are 67 distinct event windows across the two quarters, not 134
+  independent SAP/PDC detections. All supported windows had positive
+  estimated depths. Median depths approximately 1.14%–1.15%, versus
+  shifted-phase controls below 0.002% absolute. Odd/even diagnostics
+  satisfied the specified criteria. Added an explicit minimum coverage
+  safeguard during engineering review after initial evaluation; the same
+  fixed candidate passed it as well. Final descriptive verdict
+  `survives_registered_checks`, report
+  `88a4d639e9b639712d36765ba40426dcd94d7ed7c331c65b48370fde587e2d4f`.
+
+Provider FITS CHECKSUM failures in LIGHTCURVE/APERTURE remain explicitly
+recorded (primary passes; DATASUM absent); exact official mirror byte
+agreement is not a valid provider checksum or an independent observation.
+The example reacquires a known signal. It does not certify exoplanet
+discovery, statistical confidence, or GENESIS Phase 2 completion.
