@@ -131,6 +131,17 @@ class AstronomyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_kepler(self.v, self.acquisition(self.fixture(2, 100, wrong_target=True), 2))
 
+    def test_eagle_eye_respects_native_cadence_and_quality(self):
+        from terramind import eagle_eye
+
+        src = decode_kepler(self.v, self.acquisition(self.fixture(2, 100), 2))
+        plan = eagle_eye.freeze(self.v, [src])
+        report = eagle_eye.run(self.v, plan)
+        data = eagle_eye.results(self.v, report)
+        self.assertEqual(data["axis"], "kepler-native-cadence")
+        self.assertEqual(data["coverage"][0]["eligible"], 1999)
+        self.assertEqual(data["coverage"][0]["expected"], 2000)
+
     def test_archive_checksum_warning_requires_identical_mirror(self):
         raw = self.fixture(2, 100, bad_checksum=True)
         a = self.acquisition(raw, 2)

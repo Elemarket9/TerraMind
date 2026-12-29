@@ -89,6 +89,18 @@ class TemporalTests(unittest.TestCase):
         m = temporal(self.vault, a, "TMAX", years=2, radius=3, min_years=2)
         self.assertIsNone(self.rows(m)["2020-06-15"]["seasonal"])
 
+    def test_eagle_eye_uses_replayed_seasonal_residuals(self):
+        from terramind import eagle_eye
+
+        source = fixture(self.vault, "JA000000001", 2018, 2022)
+        residual = temporal(self.vault, source, "TMAX", years=4, radius=3, min_years=2)
+        plan = eagle_eye.freeze(self.vault, [residual])
+        ref = eagle_eye.run(self.vault, plan)
+        data = eagle_eye.results(self.vault, ref)
+        self.assertEqual(data["axis"], "provider-date")
+        self.assertIn("seasonal-residual", data["coverage"][0]["identity"])
+        self.assertEqual(eagle_eye.replay(self.vault, ref), ref)
+
     def test_invalid_parameters(self):
         a = fixture(self.vault, "JA000000001", 2018, 2019)
         with self.assertRaises(ValueError):
