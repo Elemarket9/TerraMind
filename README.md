@@ -64,9 +64,11 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [discovery extensions](docs/DISCOVERY_EXTENSIONS.md) add training-only comparison of biological trait hypotheses and target-specific NASA KOI catalogue screening for previously challenged periodic dimming. The evidence gate never labels an unmatched signal a confirmed new planet.
+
 The [functional empirical biology lab](docs/FUNCTIONAL_BIO_LAB.md) retrieves real plant and wildlife measurements, audits missingness, freezes train/holdout plans, fits exact statistical models, challenges them against a baseline and replays every source and result offline.
 
-The [biology engines](docs/BIOLOGY_ENGINES.md) add eight independently checked cell, genetics, microbiome-composition, biochemistry, systems, astrobiology, biodiversity and development models. All participate in online discovery and local research cycles. A separate GBIF aggregate adapter archives and replays actual indexed biodiversity record counts; it does not infer abundance or medical efficacy.
+The [biology engines](docs/BIOLOGY_ENGINES.md) add nine independently checked cell, genetics, microbiome-composition, biochemistry, systems, astrobiology, biodiversity, development and neutral evolutionary models. All participate in online discovery and local research cycles. A separate GBIF aggregate adapter archives and replays actual indexed biodiversity record counts; it does not infer abundance or medical efficacy.
 
 The [research cycle coordinator](docs/RESEARCH_CYCLE.md) runs independent internet discovery and local Challenger campaigns under one durable plan, with a DOI candidate catalogue and separate evidence lanes. Resume across interruptions and replay both lanes offline.
 

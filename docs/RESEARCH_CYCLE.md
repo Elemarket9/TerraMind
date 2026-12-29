@@ -19,11 +19,11 @@ umask 077
 VAULT="$HOME/.terramind-research"
 PLAN=$(python -m terramind --vault "$VAULT" cycle-plan --rows 3)
 python -m terramind --vault "$VAULT" cycle-run "$PLAN" \
-  --local-limit 23 --online-limit 46
+  --local-limit 24 --online-limit 48
 python -m terramind --vault "$VAULT" cycle-status "$PLAN"
 ```
 
-The default plan selects all registered models (23) and 46 metadata jobs.
+The default plan selects all registered models (24) and 48 metadata jobs.
 To process fewer models, use `--models` with model IDs from
 `python -m terramind world-capabilities`. `--seeds`, `--providers`,
 `--rows` and `--ocean-station STATION START END` freeze the other
