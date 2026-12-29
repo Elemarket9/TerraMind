@@ -38,12 +38,16 @@ Candidate public sources: [NASA Earthdata](https://search.earthdata.nasa.gov/) a
 
 TerraMind is free to investigate scientific hypotheses and challenge its own conclusions. External actions, access permissions and deployments remain governed. Defensive cybersecurity research is limited to owned or explicitly authorized systems, with isolated testing and coordinated vulnerability disclosure. Public-safety concerns are assessed against verified, lawfully obtained evidence for qualified human review and lawful reporting; no mass surveillance or automated accusations. Do not publish personal data, credentials or undisclosed vulnerabilities.
 
+## Getting started
+
+The initial Phase 1 pipeline uses an independently operated local Vault and a worldwide NOAA GHCN-Daily adapter. See [the Phase 1 guide](docs/PHASE1.md) for commands, reproducibility checks and remaining evidence gates. The [C++ Harvester](docs/HARVESTER.md) streams native inputs into the same Vault; Python then derives validated observation snapshots. Durable parallel jobs, verified resume, bounded NASA/CDSE catalog discovery, and the first reproducible past-only anomaly baseline are implemented. [Native satellite decoding and spatial-temporal pattern memory](docs/SATELLITE.md) use real public NOAA ABI Level 1b radiance. [Seasonal and multiscale temporal learning](docs/TEMPORAL.md) adds prior-year analogs, disjoint-window change scores and held-out date-matched station associations. [Native GLM lightning and ABI scene context](docs/LIGHTNING.md) connect two observation modalities with explicit temporal and spatial limitations.
+
 ## Local-first operation
 
 Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.
 
 ## Open source and contribution
 
-This is a public research project, currently at the **Phase 1 foundation / design** stage, not a trained model or operational warning system. Research code, reproducible experiments, evaluation results and openly licensed artifacts are intended to be available to the community. Contributions should include evidence, tests, clear limitations and replication instructions. Disagreements are welcome when testable and evidence-based.
+This is a public research project, currently at the **Phase 1 foundation/development** stage, not a trained model or operational warning system. Research code, reproducible experiments, evaluation results and openly licensed artifacts are intended to be available to the community. Contributions should include evidence, tests, clear limitations and replication instructions. Disagreements are welcome when testable and evidence-based.
 
 Licensed under the [Apache License 2.0](LICENSE).

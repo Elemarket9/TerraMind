@@ -1,0 +1,186 @@
+# Initial Barsack validation
+
+These are real public NOAA GHCN-Daily observations, downloaded on 2026-12-29 UTC. This is software/data-ingestion validation, not a trained AI or hazard prediction result.
+
+The source version was verified unchanged at both ends of the download sequence: `3.35-upd-2026122718`. Original observations were stored locally, not committed to this repository. The pipeline retained missing and flagged records and reproduced the same snapshot address from archived inputs for each station.
+
+| Station ID | Region | Daily element records (including missing) | Missing | Provider flagged | Snapshot SHA-256 |
+| --- | --- | ---: | ---: | ---: | --- |
+| JA000047662 | Tokyo | 106415 | 11782 | 61 | 49cc30219c3a5e23d615f39a85e19daa92f43b92a5212c51ee2d4294d727a496 |
+| BR000083743 | Rio de Janeiro | 15891 | 9969 | 2 | 5e29f0c0ed7cad537c24db5693d74c2bf7c968cd7e440c1b06d06925a7068252 |
+| KEM00063741 | Nairobi | 40194 | 15845 | 7 | 6300e2e65ab6e08e207968f8309696a33bc0321d2a0c15305dbe3878944c1406 |
+| IC000004030 | Reykjavik | 111653 | 5132 | 1 | a0c198847b086e73f061c32f6bf4c88c4b5ff91f3a0adc03bf64a37eeb76574b |
+
+Total: 274,153 daily element records; 231,425 nonmissing. Records count individual elements and dates, not independent measurements or distinct days. Provider flags and missing counts can overlap.
+
+The provider dataset is periodically revised. A later fresh download will not necessarily recreate these exact snapshots; exact replay requires the original source bytes. Snapshot addresses above are evidence from this development run, not independently audited public artifacts.
+
+The offline unit suite checks record parsing, recovery detection, missingness, provenance, deterministic replay, node portability, unexpected data and immutable content integrity. Its synthetic fixtures are only tests of software behavior.
+
+No cloud hosting has been deployed; no hardware outside the development environment was verified; no model has been trained.
+
+## Native C++ Harvester and Python parity (2026-12-29)
+
+The integrated native path was exercised against the same four publicly
+available GHCN stations. The Tokyo/Rio run used the native executable followed
+by Python ingest; the Nairobi/Reykjavik run used the public
+`fetch-ghcn-native` CLI. In both runs, the independently downloaded before/after
+version files matched. Every derived snapshot was verified and replayed to its
+identical content address. This is another acquisition of the same report
+version, not 274,153 additional independent observations.
+
+| Station | Native-derived snapshot SHA-256 | Daily element records |
+| --- | --- | ---: |
+| JA000047662 | faf3adb0506a82293650a64d0d7b9afca509b60c27cbf51fbfef4a7b27fb579e | 106415 |
+| BR000083743 | 09c96bdc5f7455fcf91698b41a94765e1ea933c556c45312fd741fc182139312 | 15891 |
+| KEM00063741 | a51cd4d18cf74db57352780720090da7ca1d5cab4f3c0d7d6f5d859fb27d936c | 40194 |
+| IC000004030 | db7039cf1bf51666f28dc78cce93c2dc24d88adf3e8a0c1e10544c5ae1bf42ef | 111653 |
+
+Local Linux build and 26 tests pass (13 foundation + 13 native integration):
+cross-language canonical byte parity, duplicate acquisition history, existing
+blob corruption refusal, expected checksum mismatch, shared quota even for
+unknown-length concurrent downloads, per-object limit, exclusive writer lock,
+HTTP error/partial/truncated/redirect refusal, TLS via a test-local trust root,
+actual mid-transfer process kill followed by clean restart, and native source
+version bracketing plus snapshot replay. Test-local HTTPS serves only isolated
+fixtures, not measured data. Live NOAA verification is separate. Native
+Windows, actual SDR hardware, authenticated satellite downloads, durable queued
+jobs, and validated Range resume were not covered by that earlier test run.
+
+## Durable queue and verified Range restart (2026-12-29)
+
+Local Linux build: **37/37 tests**. Additional checks cover persisted queue
+deduplication/repeat, request checksum corruption, explicit retry, actual
+scheduler process kill while its native child owns the inherited lock, crash
+window after committed publication, interrupted native download resumption
+with exact ETag/Content-Range/length, corrupt prefix restart, changed-server
+200 fallback, weak validators and request-ID mismatch. Tests serve bounded
+HTTPS fixtures only.
+
+Live evidence (NOAA, with no simulated data):
+
+- Queue acquisition of Tokyo's `JA000047662.dly`, 944,190 bytes, completed in
+  one attempt and independently verified. Blob SHA-256
+  `fc0d3767b09885b371adc754838dcd44fa9bab4d7795c59bf945db06adcf13f2`.
+  A second queue run returned no outstanding work (no duplicate collection).
+- A real `ghcnd-stations.txt` transfer was intentionally interrupted after a
+  durable prefix of **1,055,710 bytes**. It resumed that exact prefix and
+  completed **11,441,526 bytes**. The final SHA-256
+  `c0269123866a93632092b211a78aa8263a48ebcf8636e361b80351d1b6822056`
+  was identical to the earlier independent full acquisition of the same
+  NOAA file. Native acquisition manifest:
+  `cb24a6c5ad00379ef805a8230b0879e6ece36b6b68e935adb0b96b536f8e571f`.
+
+The live verification qualifies that NOAA transfer only. It does not certify
+every provider's Range behavior, native Windows operation, real SDR hardware,
+NASA/Copernicus credentials, or full distributed learning.
+
+## Parallel queue, catalog discovery and exploratory anomaly memory (2026-12-29)
+
+46 tests pass, including durable same-host concurrency, throttle fencing,
+authority-bound bearer credentials with local test tokens, bounded catalog
+pagination and deduplication, catalog replay, and past-only rolling anomaly
+analysis. No generated fixture is treated as a real observation.
+
+Live evidence:
+
+- Parallel queue: Tokyo and Rio station files started at the same UTC second;
+  both verified against the earlier byte hashes (944,190 and 140,940 bytes).
+- NASA CMR MOD021KM returned 5 real granules across 3 archived pages
+  in the specified bounded window. Catalog manifest
+  `55c0005340ea71c06a8cc80a5b6dec35b3a1999069208c5bec3b936cffea37d0`.
+- Copernicus SENTINEL-2 returned 5 real catalog products across 3 pages.
+  Catalog manifest `17856da8b3bec8ea5e200deceb28e9baf8e66d0d2648b815568e38c7d3e54f09`.
+  Both indexes replay from the archived original metadata pages.
+- Nairobi's real GHCN snapshot (40,194 element records) yielded 13,909 evaluated
+  eligible measurements, 60 without sufficient prior history, and 1,425
+  exploratory candidate deviations with rolling window 90, min history 20 and
+  threshold 4. Analysis manifest
+  `3f61f4009dd3ce7dbbb7f6d9072531eb84d507784d8597ed4b7b7a038c9bab08`
+  verified and replayed identically. These are not 1,425 discoveries:
+  seasonality, data quality, zero-heavy precipitation and repeated tests can
+  explain candidate deviations.
+
+NASA and CDSE live catalog queries succeeded. Account-authorized satellite
+payload downloads and real optical/radar decoders have not yet been certified.
+
+## Native NOAA satellite observations and spatial-temporal candidates (2026-12-29)
+
+Optional scientific environment: Python 3.12, NumPy 2.3.5, netCDF4 1.7.6,
+SciPy 1.17.0 and cftime 1.6.7. **51/51 tests** pass with the optional dependencies.
+Tests distinguish packed values, scaling, fill and quality flags; reject
+unsafe catalog XML, wrong object keys, grid mismatch and future leakage;
+check native adjacency and repeatable replay. Test fixtures remain isolated.
+
+Live public NOAA GOES-19 ABI mesoscale-1 channel 13, July 19 2025,
+12:00–12:05 UTC:
+
+- Catalog archive `7dbf3036089c47571cb8842da5671f2e74bd0881205333453dd4661356b10e8b`
+  replayed from 3 real listing pages; six native products queued and downloaded.
+- Each 500×500 scene supplied 250,000 grid samples (1,500,000 total across
+  six aligned frames), all quality-good and unmasked for this chosen subset.
+  Original NetCDF4 bytes, packed samples, flags, physical radiance, metadata
+  and native coordinate arrays archived; all six decoded raster snapshots
+  independently replayed to their identical addresses.
+- Target raster `d533b8e1b8c69c98bfaf1ba26df8bd7ab84d4829bb38981fd75ba084949e78ae`
+  analyzed using only the five prior frames. The exploratory temporal baseline
+  marked 45,973 candidate pixels, including 18,945 zero-dispersion deviations,
+  grouped into 23,971 four-neighbor components. Analysis manifest
+  `e2517b449826906fad53b49b3861466812f9376779e3ba487d857d8ec3849a4d`
+  verified and replayed byte-identically. These are algorithm outputs, not
+  independent discoveries, classified weather events, or safety predictions.
+
+No restricted satellite account credentials were used. NASA/CDSE authenticated
+payloads and independent scientific validation remain outstanding.
+
+## Seasonality, multiscale shifts and matched-date station streams (2026-12-29)
+
+Reused verified original NOAA GHCN-Daily snapshot bytes (no synthetic source
+observations). Selected daily maximum temperature, TMAX, using the fixed
+10-year lookback, ±15 calendar-day neighborhood, at least 3 qualifying years,
+7- and 30-day recent windows and a disjoint 90-day reference.
+
+| Station | Eligible days | Seasonal baseline evaluated | Seasonal candidates | Shift windows evaluated | Shift candidates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nairobi | 4,844 | 1,971 | 5 | 1,382 | 0 |
+| Reykjavik | 28,428 | 27,333 | 47 | 54,505 | 8 |
+| Tokyo | 23,696 | 22,602 | 28 | 44,438 | 5 |
+
+These 51,906 evaluated daily observations and 100,325 window evaluations are
+not independent samples. The three temporal artifact addresses are
+`1029bee56531dca4765f63b977e0f8a421ede95055780f8d19ce070608d91966`,
+`283066c55af09833db86499ec5e2d425badacd24c88ef4b4326a927d93759e53` and
+`904f33ae2d140ea8a333ebc7401e41a146c5232e6440d3144a3c4fd50ad926a9`.
+
+Fixed association intervals [2000-01-01, 2020-01-01) and [2020-01-01, 2026-01-01):
+
+- Nairobi/Reykjavik: 607 earlier matched dates (Spearman −0.0092);
+  only 2 holdout matched dates, correctly withheld the holdout score.
+  Manifest `d76d4b612cd11c893143a93b98505c26e7da24caf6e3581f9fb93f11156189b1`.
+- Tokyo/Reykjavik: 5,840 earlier matched dates (−0.0368) and 180 holdout
+  matched dates (−0.2865), with 2,012 Reykjavik-only holdout dates.
+  Manifest `edc2f9e46246227bf0f8163aa7229aca87c9c96d66097cd018637aa50640eb28`.
+
+No persistent, independently validated association or scientific law is
+established; sparse holdout coverage and common provider matter. Exact daily
+date alignment is not validated simultaneity or geographic overlap.
+
+## Heterogeneous GOES ABI + GLM scene context (2026-12-29)
+
+Reused the six real aligned NOAA GOES-19 ABI C13 mesoscale scenes.
+Discovered 18 actual GLM L2 LCFA files on the same public platform during
+2025-07-19 12:00–12:06 UTC, archived catalog pages and fetched all 18 using the
+native durable Harvester. Catalog address:
+`250030d01f909291de4818dc543ff2e16623d22083a5a57a4742c0386832970c`.
+
+GLM decoder produced 4,955 product-local flash records, 4,611 usable and
+344 excluded by native quality or validity rules. Exact contained-interval
+matching to the six ABI scenes excluded 4,108 usable records outside scan
+times and 498 outside the nominal native scene footprint. Five records
+matched good-quality radiance cells (not five discoveries). The independent
+PROJ 3.7.2 Python binding check on 4,611 usable centroids agreed within
+9.53e-15 radians for the nominal ellipsoid transformation. It does not
+certify GLM cloud-height/parallax or exact per-pixel scan timing.
+
+Scene-context address:
+`3c6b0cf27accfaff666bab01f1fe215455d6a8455fceebcfc03ee1ec0c5b3c42`.

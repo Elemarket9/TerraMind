@@ -1,0 +1,252 @@
+"""Command-line interface for an independently operated TerraMind node."""
+import argparse
+import json
+import sys
+import sqlite3
+from pathlib import Path
+
+from .ghcn import fetch, ingest, ingest_native, read_limited, replay
+from .vault import Vault
+from .native import fetch_native
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="TerraMind Barsack Foundation")
+    parser.add_argument("--vault", type=Path, default=Path(".terramind-vault"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    local = sub.add_parser("ingest-ghcn", help="Ingest existing GHCN-Daily files offline")
+    local.add_argument("station")
+    for name in ("stations", "daily", "version"):
+        local.add_argument("--" + name, required=True, type=Path)
+    fetch_cpp = sub.add_parser("fetch-ghcn-native", help="Fetch station(s) through the C++ Harvester")
+    fetch_cpp.add_argument("stations", nargs="+")
+    fetch_cpp.add_argument("--harvester", type=Path, default=Path("harvester/build/terramind_harvester"))
+    fetch_cpp.add_argument("--quota-bytes", type=int, default=1024**3)
+    fetch_cpp.add_argument("--concurrency", type=int, default=4)
+    native = sub.add_parser("ingest-ghcn-harvest", help="Decode verified native NOAA acquisitions")
+    native.add_argument("station")
+    for name in ("stations", "daily", "version", "version-after"):
+        native.add_argument("--" + name, required=True)
+    online = sub.add_parser("fetch-ghcn", help="Download a public station from NOAA")
+    online.add_argument("station")
+    for name in ("verify", "manifest", "observations", "replay"):
+        sub.add_parser(name).add_argument("snapshot")
+    enqueue = sub.add_parser("queue-add", help="Persist one HTTPS acquisition request")
+    enqueue.add_argument("url")
+    for name in ("provider", "version", "format", "rights", "level"):
+        enqueue.add_argument("--" + name, required=True)
+    enqueue.add_argument("--max-bytes", type=int, default=128*1024*1024)
+    enqueue.add_argument("--expected-sha256")
+    enqueue.add_argument("--repeat", action="store_true", help="Create a fresh acquisition of the same source")
+    run_queue = sub.add_parser("queue-run", help="Recover and execute pending native acquisition jobs")
+    run_queue.add_argument("--harvester", type=Path, default=Path("harvester/build/terramind_harvester"))
+    run_queue.add_argument("--quota-bytes", type=int, default=1024**3)
+    run_queue.add_argument("--limit", type=int, default=100)
+    run_queue.add_argument("--concurrency", type=int, default=4)
+    run_queue.add_argument("--per-host", type=int, default=2)
+    run_queue.add_argument("--ca-file", type=Path)
+    sub.add_parser("queue-status", help="Inspect durable native acquisition jobs")
+    retry_queue = sub.add_parser("queue-retry", help="Explicitly requeue a failed acquisition")
+    retry_queue.add_argument("job_id")
+    catalog = sub.add_parser("discover", help="Archive and index bounded NASA or Copernicus catalog results")
+    catalog.add_argument("provider", choices=("nasa","copernicus"))
+    catalog.add_argument("collection")
+    catalog.add_argument("--start",required=True)
+    catalog.add_argument("--end",required=True)
+    catalog.add_argument("--bbox", help="west,south,east,north")
+    catalog.add_argument("--limit",type=int,default=50)
+    catalog.add_argument("--page-size",type=int,default=20)
+    catalog.add_argument("--max-pages",type=int,default=10)
+    catalog.add_argument("--version")
+    goes=sub.add_parser("discover-goes",help="Discover public, lower-level NOAA GOES L1b radiance products")
+    goes.add_argument("satellite",type=int,choices=(16,17,18,19))
+    goes.add_argument("--hour",required=True)
+    goes.add_argument("--sector",choices=("M1","M2","C","F"),required=True)
+    goes.add_argument("--band",type=int,required=True)
+    goes.add_argument("--mode",type=int,default=6)
+    goes.add_argument("--limit",type=int,default=10)
+    goes.add_argument("--page-size",type=int,default=20)
+    goes.add_argument("--max-pages",type=int,default=10)
+    glm=sub.add_parser("discover-glm",help="Discover public NOAA GOES GLM L2 lightning products")
+    glm.add_argument("satellite",type=int,choices=(16,17,18,19))
+    glm.add_argument("--hour",required=True)
+    glm.add_argument("--limit",type=int,default=20)
+    glm.add_argument("--page-size",type=int,default=20)
+    glm.add_argument("--max-pages",type=int,default=10)
+    sub.add_parser("decode-glm",help="Decode NOAA GLM native flash observations").add_argument("address")
+    match_scene=sub.add_parser("join-scene",help="Match GLM flash intervals and nominal centroids to ABI scenes")
+    match_scene.add_argument("--rasters",nargs="+",required=True)
+    match_scene.add_argument("--lightning",nargs="+",required=True)
+    sub.add_parser("replay-lightning",help="Replay native GLM or heterogeneous scene context").add_argument("address")
+    sub.add_parser("decode-goes",help="Decode verified NOAA GOES native radiance").add_argument("address")
+    sub.add_parser("replay-raster",help="Reproduce packed and calibrated raster from original NetCDF").add_argument("address")
+    raster_analysis=sub.add_parser("analyze-raster",help="Find past-only temporal radiance candidates and spatial groups")
+    raster_analysis.add_argument("target")
+    raster_analysis.add_argument("--history",nargs="+",required=True)
+    raster_analysis.add_argument("--min-history",type=int,default=3)
+    raster_analysis.add_argument("--threshold",default="4")
+    sub.add_parser("replay-raster-analysis",help="Reproduce archived temporal spatial analysis").add_argument("address")
+    catalog_show=sub.add_parser("catalog-entries",help="Inspect archived discovery results")
+    catalog_show.add_argument("address")
+    sub.add_parser("replay-catalog",help="Rebuild catalog index from archived pages").add_argument("address")
+    catalog_queue=sub.add_parser("catalog-queue",help="Queue an explicitly selected catalog download candidate")
+    catalog_queue.add_argument("address")
+    catalog_queue.add_argument("index",type=int,help="Zero-based catalog entry")
+    catalog_queue.add_argument("--candidate",type=int,default=0)
+    for name in ("rights","format","level"):
+        catalog_queue.add_argument("--"+name,required=True)
+    catalog_queue.add_argument("--max-bytes",type=int,default=128*1024*1024)
+    catalog_queue.add_argument("--expected-sha256")
+    analysis=sub.add_parser("analyze",help="Discover past-only rolling-median/MAD anomaly candidates")
+    analysis.add_argument("snapshot")
+    analysis.add_argument("--window",type=int,default=90)
+    analysis.add_argument("--min-history",type=int,default=20)
+    analysis.add_argument("--threshold",default="4")
+    sub.add_parser("analysis-results",help="Read archived anomaly candidates").add_argument("address")
+    sub.add_parser("replay-analysis",help="Reproduce an analysis from archived input").add_argument("address")
+    temporal=sub.add_parser("analyze-temporal", help="Learn past-year seasonal and multiscale shifts")
+    temporal.add_argument("snapshot")
+    temporal.add_argument("element")
+    temporal.add_argument("--years",type=int,default=10)
+    temporal.add_argument("--radius",type=int,default=15)
+    temporal.add_argument("--min-years",type=int,default=3)
+    temporal.add_argument("--threshold",default="4")
+    temporal.add_argument("--scales",type=int,nargs="+",default=[7,30])
+    temporal.add_argument("--reference-days",type=int,default=90)
+    association=sub.add_parser("associate-temporal",help="Compare date-matched residuals across distinct stations")
+    association.add_argument("left")
+    association.add_argument("right")
+    for field in ("start","split","end"):
+        association.add_argument("--"+field,required=True)
+    association.add_argument("--minimum",type=int,default=60)
+    sub.add_parser("replay-temporal",help="Replay seasonal or association analysis").add_argument("address")
+    args = parser.parse_args(argv)
+    vault = Vault(args.vault)
+    try:
+        match args.command:
+            case "ingest-ghcn":
+                address = ingest(vault, args.station, *(read_limited(getattr(args, key))
+                                                         for key in ("stations", "daily", "version")))
+                print(address)
+            case "fetch-ghcn-native":
+                for station, address in fetch_native(vault, args.stations, args.harvester,
+                                                     args.quota_bytes, args.concurrency):
+                    print(station, address)
+            case "ingest-ghcn-harvest":
+                refs = {name: getattr(args, name) for name in
+                        ("stations", "daily", "version", "version_after")}
+                print(ingest_native(vault, args.station, refs))
+            case "fetch-ghcn":
+                print(fetch(vault, args.station))
+            case "queue-add":
+                from .queue import AcquisitionQueue, Request
+                spec = Request(args.url, args.provider, args.version, args.format,
+                               args.rights, args.level, args.max_bytes, args.expected_sha256)
+                print(AcquisitionQueue(vault).enqueue(spec, args.repeat))
+            case "queue-run":
+                from .queue import AcquisitionQueue
+                results = AcquisitionQueue(vault).run(args.harvester, args.quota_bytes,
+                                                      args.limit, args.ca_file, args.concurrency, args.per_host)
+                print(json.dumps(results, indent=2))
+                return 1 if any(r["state"] == "failed" for r in results) else 0
+            case "queue-status":
+                from .queue import AcquisitionQueue
+                print(json.dumps(AcquisitionQueue(vault).status(), indent=2))
+            case "queue-retry":
+                from .queue import AcquisitionQueue
+                AcquisitionQueue(vault).retry(args.job_id)
+            case "discover":
+                from .catalog import CatalogQuery, discover
+                q=CatalogQuery(args.provider,args.collection,args.start,args.end,
+                               tuple(args.bbox.split(",")) if args.bbox else None,
+                               args.limit,args.page_size,args.max_pages,args.version)
+                print(discover(vault,q))
+            case "discover-goes":
+                from .goes import GoesQuery,discover_goes
+                print(discover_goes(vault,GoesQuery(args.satellite,args.hour,args.sector,args.band,
+                                                   args.mode,args.limit,args.page_size,args.max_pages)))
+            case "discover-glm":
+                from .goes import GoesGlmQuery,discover_goes
+                print(discover_goes(vault,GoesGlmQuery(args.satellite,args.hour,args.limit,args.page_size,args.max_pages)))
+            case "decode-glm":
+                from .lightning import decode_glm
+                print(decode_glm(vault,args.address))
+            case "join-scene":
+                from .lightning import join_scene
+                print(join_scene(vault,args.rasters,args.lightning))
+            case "replay-lightning":
+                from .lightning import replay_lightning
+                print("Reproduced:",replay_lightning(vault,args.address))
+            case "decode-goes":
+                from .goes import decode_goes
+                print(decode_goes(vault,args.address))
+            case "replay-raster":
+                from .goes import replay_raster
+                print("Reproduced:",replay_raster(vault,args.address))
+            case "analyze-raster":
+                from .raster_patterns import analyze_raster
+                print(analyze_raster(vault,args.target,args.history,args.min_history,args.threshold))
+            case "replay-raster-analysis":
+                from .raster_patterns import replay_raster_analysis
+                print("Reproduced:",replay_raster_analysis(vault,args.address))
+            case "catalog-entries":
+                from .catalog import entries
+                print(json.dumps(entries(vault,args.address),indent=2,ensure_ascii=False))
+            case "replay-catalog":
+                from .catalog import replay_catalog
+                print("Reproduced:",replay_catalog(vault,args.address))
+            case "catalog-queue":
+                from .catalog import entries
+                from .queue import AcquisitionQueue, Request
+                records=entries(vault,args.address)
+                if not 0<=args.index<len(records):
+                    raise ValueError("Catalog entry index out of bounds")
+                record=records[args.index]
+                candidates=record["download_candidates"]
+                if not 0<=args.candidate<len(candidates):
+                    raise ValueError("Download candidate index out of bounds")
+                spec=Request(candidates[args.candidate],record["provider"],
+                             record.get("revision") or "unknown",args.format,args.rights,args.level,
+                             args.max_bytes,args.expected_sha256)
+                print(AcquisitionQueue(vault).enqueue(spec))
+            case "analyze":
+                from .anomaly import analyze
+                print(analyze(vault,args.snapshot,args.window,args.min_history,args.threshold))
+            case "analyze-temporal":
+                from .temporal import temporal
+                print(temporal(vault,args.snapshot,args.element,args.years,args.radius,args.min_years,
+                               args.threshold,tuple(args.scales),args.reference_days))
+            case "associate-temporal":
+                from .temporal import associate
+                print(associate(vault,args.left,args.right,args.start,args.split,args.end,args.minimum))
+            case "replay-temporal":
+                from .temporal import replay_temporal
+                print("Reproduced:",replay_temporal(vault,args.address))
+            case "analysis-results":
+                record=vault.verify(args.address)
+                if record["schema"]!="terramind.analysis.v1":
+                    raise ValueError("Not an analysis manifest")
+                sys.stdout.buffer.write(vault.get(record["candidates"]["sha256"]))
+            case "replay-analysis":
+                from .anomaly import replay_analysis
+                print("Reproduced:",replay_analysis(vault,args.address))
+            case "verify":
+                vault.verify(args.snapshot)
+                print("Verified:", args.snapshot)
+            case "replay":
+                print("Reproduced:", replay(vault, args.snapshot))
+            case "manifest":
+                print(json.dumps(vault.manifest(args.snapshot), indent=2, ensure_ascii=False))
+            case "observations":
+                manifest = vault.verify(args.snapshot)
+                if manifest["schema"] != "terramind.snapshot.v1":
+                    raise ValueError("Native acquisition is not a decoded observation snapshot")
+                sys.stdout.buffer.write(vault.get(manifest["observations"]["sha256"]))
+    except (ValueError, OSError, ArithmeticError, sqlite3.Error) as error:
+        print(f"TerraMind: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

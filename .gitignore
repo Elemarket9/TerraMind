@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local TerraMind node data
+.terramind-vault/
+# Native Harvester local default data/queue artifacts
+harvester/build/
+
+.venv-satellite/
