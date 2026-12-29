@@ -73,6 +73,13 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [EAGLE EYE weak-signal engine](docs/EAGLE_EYE.md) integrates faint readings
+over multiple time scales, independently challenges fixed and past-only adaptive
+baselines, freezes cross-source lag candidates before later validation, accounts
+for blind spots and archives research questions for independent verification.
+It runs against existing NOAA coastal acquisitions and supports archived
+weather, solar and native Kepler photometry. No novel scientific discovery is claimed.
+
 The [autonomous research service](docs/AUTONOMOUS_SERVICE.md) begins research at startup, resumes durable plans after restarts, regulates public-source acquisition and pauses at a configurable disk threshold. Deploy with `docker compose up -d --build` or the supplied systemd unit.
 
 The [discovery extensions](docs/DISCOVERY_EXTENSIONS.md) add training-only comparison of biological trait hypotheses and target-specific NASA KOI catalogue screening for previously challenged periodic dimming. The evidence gate never labels an unmatched signal a confirmed new planet.

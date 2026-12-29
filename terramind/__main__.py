@@ -169,6 +169,15 @@ def main(argv=None, *, private=False) -> int:
     sub.add_parser("replay-temporal", help="Replay seasonal or association analysis").add_argument(
         "address"
     )
+    eagle = sub.add_parser("eagle-eye-plan", help="Freeze weak-signal and cross-source research")
+    eagle.add_argument("sources", nargs="+")
+    eagle.add_argument("--scales", nargs="+", type=int, default=[1, 4, 8])
+    eagle.add_argument("--max-lag", type=int, default=3)
+    eagle.add_argument("--minimum", type=int, default=24)
+    eagle.add_argument("--tail-rank", choices=("0.05", "0.1", "0.2"), default="0.1")
+    eagle.add_argument("--bounds", nargs=4, type=int, help="Explicit grid boundaries")
+    for name in ("eagle-eye-run", "eagle-eye-results", "eagle-eye-replay"):
+        sub.add_parser(name).add_argument("address")
     ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
     ocean.add_argument("station")
     ocean.add_argument("start")
@@ -784,6 +793,32 @@ def main(argv=None, *, private=False) -> int:
                 from .temporal import replay_temporal
 
                 print("Reproduced:", replay_temporal(vault, args.address))
+            case "eagle-eye-plan":
+                from .eagle_eye import freeze
+
+                print(
+                    freeze(
+                        vault,
+                        args.sources,
+                        scales=args.scales,
+                        max_lag=args.max_lag,
+                        minimum=args.minimum,
+                        tail_rank=args.tail_rank,
+                        bounds=args.bounds,
+                    )
+                )
+            case "eagle-eye-run":
+                from .eagle_eye import run
+
+                print(run(vault, args.address))
+            case "eagle-eye-results":
+                from .eagle_eye import results
+
+                print(json.dumps(results(vault, args.address), indent=2, sort_keys=True))
+            case "eagle-eye-replay":
+                from .eagle_eye import replay as replay_eagle
+
+                print("Reproduced:", replay_eagle(vault, args.address))
             case "analysis-results":
                 record = vault.verify(args.address)
                 if record["schema"] != "terramind.analysis.v1":

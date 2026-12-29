@@ -217,6 +217,24 @@ def build(vault) -> dict:
                 entry["top_anomalies"] = rep["analysis"].get("anomaly_candidates", [])[:5]
             except Exception:
                 pass
+        if job.get("eagle_eye"):
+            from .eagle_eye import results
+
+            try:
+                eye = results(vault, job["eagle_eye"])
+                entry["eagle_eye"] = {
+                    "report": job["eagle_eye"],
+                    "coverage": eye["coverage"],
+                    "screen_status": [item["status"] for item in eye["weak_signal"]],
+                    "candidate_count": sum(
+                        bool(row.get("candidate"))
+                        for item in eye["weak_signal"]
+                        for row in item["holdout"]
+                    ),
+                    "interpretation": eye["interpretation"],
+                }
+            except (ValueError, OSError, KeyError):
+                entry["eagle_eye"] = {"report": job["eagle_eye"], "error": "Replay failed"}
         dossier["live_empirical"].append(entry)
 
     for job in st.get("biology") or []:
@@ -285,6 +303,16 @@ def render_markdown(d: dict) -> str:
                     f"rolling_median_mae=`{a['rolling_median_mae']}`, "
                     f"persistence_mae=`{a['persistence_mae']}`, winner=`{a['challenger_winner']}`"
                 )
+            if item.get("eagle_eye"):
+                eye = item["eagle_eye"]
+                if eye.get("error"):
+                    lines.append("- **EAGLE EYE:** evidence replay failed.")
+                else:
+                    lines.append(
+                        f"- **EAGLE EYE:** {eye['candidate_count']} exploratory candidates; "
+                        f"screen status: {', '.join(eye['screen_status'])}. "
+                        f"Report: `{eye['report']}`. Not a confirmed discovery."
+                    )
             for cand in item.get("top_anomalies") or []:
                 lines.append(
                     f"  - Candidate `{cand['label']}`: value=`{cand['value']}`, "

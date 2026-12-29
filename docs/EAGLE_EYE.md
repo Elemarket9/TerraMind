@@ -1,0 +1,95 @@
+# EAGLE EYE: weak-signal perception
+
+EAGLE EYE notices empirical patterns that single-point thresholds can miss.
+It does not claim to see the unobservable, to discover new laws automatically,
+or to replace contextual scientific work.
+
+## Run and reproduce
+
+Use immutable, already-decoded Vault source manifests. No extra credentials,
+external executable or service are required. Supported adapters:
+
+- GHCN seasonal-residual analysis (daily provider dates; raw snapshot replay).
+- WDC-SILSO and NRCan-DRAO solar daily series (date labels, not simultaneous).
+- NOAA CO-OPS verified six-minute coastal water-level series.
+- NASA MAST Kepler PDC photometry (native cadence, optional astronomy packages;
+  single archive only; cross-target alignment is not implemented).
+
+The first two can be compared on reported dates, and different CO-OPS stations
+on exact six-minute timestamps. No geographic/causal linkage is implied.
+The plan accepts one to four distinct streams on a compatible time axis.
+
+```bash
+PLAN=$(python -m terramind --vault /path/to/vault eagle-eye-plan SOURCE_A SOURCE_B)
+REPORT=$(python -m terramind --vault /path/to/vault eagle-eye-run "$PLAN")
+python -m terramind --vault /path/to/vault eagle-eye-results "$REPORT"
+python -m terramind.private_node --vault /path/to/vault eagle-eye-replay "$REPORT"
+```
+
+By default, take the common source interval (latest 10,000 ticks at most)
+and freeze 40% training, 30% calibration and 30% holdout. Operators may
+specify four ordered grid boundaries using `--bounds`: date ordinals for
+daily records, ordinal-day times 240 plus six-minute slot for CO-OPS, or
+native cadence numbers for Kepler. Partitions and all parameters are immutable
+within a plan. Plan/data bytes and source identifiers support offline replay.
+A change to parameters requires a new plan, not a revision of old evidence.
+
+## Working algorithms
+
+1. **Multiscale weak-signal integration:** train-only median/MAD, signed sum
+   over every complete fixed-size window within disjoint blocks divided by
+   square-root window length. Keep maximum across all configured scales
+   (default 1, 4, 8). Preserve the winning direction and window, all block
+   scores, calibration and holdout coverage. A second past-only adaptive
+   baseline challenges slow drift and ordinary nonstationarity. The frozen
+   and adaptive maxima must overlap with the same sign and both be rare
+   relative to comparable calibration blocks to be candidates. Label a
+   coherent weak signal only if no individual standardized reading in its
+   block crosses 3 under either baseline. The empirical ranks are descriptive:
+   not p-values, FDR control, forecasts or probability of a discovery.
+2. **Cross-source lag screen:** scan bounded lags of first differences only
+   in training using Spearman rank association and identical matched support.
+   Freeze the strongest training lag/direction; evaluate it in calibration
+   and holdout against fixed positive and negative time-shift controls outside
+   the searched family. Missing ticks are not interpolated. Keep all training
+   metrics, rejections, coverage and holdout results. A survivor is a
+   retrospective candidate, not independent replication or a causal claim.
+3. **Blind-spot memory and handoff:** report observed/expected counts,
+   inadequate baselines, unresolved results, and candidate-specific research
+   questions, competing explanations and falsifiers for independent CHALLENGER
+   work. New observational data is required for real-world validation. Revisit
+   archived results using replay or a new immutable plan; never delete failures.
+
+The autonomous service now runs the engine against its existing CO-OPS
+acquisition, verifies the stored report from original observations, and
+includes a summary in its local discovery dossier. Existing historical
+SQLite job rows remain valid; an EAGLE EYE receipt is added only for new
+coastal analyses. Unsupported sources are not silently converted to artificial
+time series. The offline private CLI also exposes the four plan/run/results/
+replay commands.
+
+## Limits and next evidence gates
+
+Other TerraMind laboratories are not automatically measurement modalities:
+plant, cellular, mineral, raster and other source adapters need explicit
+measurement/time alignment and domain-specific baselines. Additional data
+modalities, image pyramids, spectral/coherence methods, prospective testing,
+independent instruments and cross-domain simulation validation are next
+research milestones. Same-provider or correlated archives are not independent
+replication; calibration blocks may themselves be autocorrelated. No automatic
+public warnings, diagnoses, external actions, or peer publishing is added.
+No source-data rights are changed. Keep provider terms and scientific limits.
+
+## Initial real-observation exercise (2026-12-29)
+
+With actual NOAA CO-OPS station 9414290 (San Francisco, 2026-10-28 through
+2026-10-30), 720/720 six-minute readings were usable. The two-baseline screen
+found no candidate. Independently replayed WDC-SILSO and NRCan-DRAO daily
+archives shared 7,916 date slots, with 7,916 and 7,874 eligible observations
+respectively. Twenty-two unusual blocks passed both exploratory rarity screens;
+none met the stricter weak-signal label. The best first-difference lag did not
+pass the training threshold, so no cross-source relationship was promoted.
+These are retrospective observations, not novel discoveries or operational
+warnings. Controlled injection tests separately demonstrate that coherent
+subthreshold shifts can survive the screen and that a contradictory holdout
+rejects a training-only lag. The original provider files are not committed.

@@ -197,6 +197,11 @@ class Vault:
 
             validate(value)
             return
+        if value.get("schema") in ("terramind.eagle-eye-plan.v1", "terramind.eagle-eye-report.v1"):
+            from .eagle_eye import validate
+
+            validate(value)
+            return
         if value.get("schema") == "terramind.live-empirical-report.v1":
             from .live_empirical import validate
 
@@ -680,6 +685,11 @@ class Vault:
 
             yield from blob_refs(value)
             return
+        if value["schema"] in ("terramind.eagle-eye-plan.v1", "terramind.eagle-eye-report.v1"):
+            from .eagle_eye import blob_refs
+
+            yield from blob_refs(value)
+            return
         if value["schema"] == "terramind.biodiversity-record-count.v1":
             return
         if value["schema"] == "terramind.ocean-water-level.v1":
@@ -827,6 +837,11 @@ class Vault:
             return manifest
         if manifest["schema"] == "terramind.usgs-earthquakes.v1":
             from .earthquakes import verify_links
+
+            verify_links(self, manifest)
+            return manifest
+        if manifest["schema"] in ("terramind.eagle-eye-plan.v1", "terramind.eagle-eye-report.v1"):
+            from .eagle_eye import verify_links
 
             verify_links(self, manifest)
             return manifest

@@ -22,6 +22,7 @@ import time
 from . import (
     bio_discovery,
     bio_lab,
+    eagle_eye,
     live_empirical,
     online_research as online,
     research_cycle as cycle,
@@ -123,6 +124,8 @@ def state(vault):
                     id INTEGER PRIMARY KEY CHECK(id=1), at REAL NOT NULL, state TEXT NOT NULL
                 );
             """)
+            if "eagle_eye" not in {r["name"] for r in db.execute("PRAGMA table_info(empirical)")}:
+                db.execute("ALTER TABLE empirical ADD COLUMN eagle_eye TEXT")
             db.commit()
             yield db
         finally:
@@ -283,10 +286,17 @@ def _empirical(vault, db, run_id, config, now):
         ref = job["dataset"]
     report = live_empirical.analyze(vault, name, ref)
     live_empirical.replay(vault, report)
+    eye_report = None
+    if name == "noaa_coops_water_level":
+        # Same archived acquisition; never fetch or impute extra observations.
+        # A sparse archive yields an explicitly insufficient screen.
+        eye_plan = eagle_eye.freeze(vault, [ref])
+        eye_report = eagle_eye.run(vault, eye_plan)
+        eagle_eye.replay(vault, eye_report)
     with db:
         db.execute(
-            "UPDATE empirical SET state='COMPLETE',report=?,error=NULL WHERE run_id=? AND name=?",
-            (report, run_id, name),
+            "UPDATE empirical SET state='COMPLETE',report=?,eagle_eye=?,error=NULL WHERE run_id=? AND name=?",
+            (report, eye_report, run_id, name),
         )
     LOG.info("completed live empirical %s %s", name, report)
 
@@ -391,6 +401,12 @@ def tick(vault, db, config, now=None, stopping=None):
             )
             live_empirical.replay(vault, job["report"])
             report = vault.manifest(job["report"])
+            if job["eagle_eye"]:
+                eye = eagle_eye.replay(vault, job["eagle_eye"])
+                eye_plan = vault.verify(vault.manifest(eye)["plan"])
+                require(
+                    eye_plan["inputs"] == [job["dataset"]], "EAGLE EYE receipt provenance mismatch"
+                )
             require(
                 report["dataset"] == job["dataset"] and report["stream"] == job["name"],
                 "Empirical receipt provenance mismatch",

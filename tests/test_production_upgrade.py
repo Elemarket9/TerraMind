@@ -170,6 +170,10 @@ class ProductionUpgradeTests(unittest.TestCase):
         st = service.status(self.v)
         self.assertEqual(len(st["empirical"]), 3)
         self.assertTrue(all(j["state"] == "COMPLETE" for j in st["empirical"]))
+        coast = next(j for j in st["empirical"] if j["name"] == "noaa_coops_water_level")
+        from terramind.eagle_eye import replay as replay_eagle
+
+        self.assertEqual(replay_eagle(self.v, coast["eagle_eye"]), coast["eagle_eye"])
 
         m = dossier.metrics(self.v)
         self.assertEqual(m["empirical_states"].get("COMPLETE"), 3)
@@ -180,6 +184,7 @@ class ProductionUpgradeTests(unittest.TestCase):
         md = dossier.render_markdown(d)
         self.assertIn("# TerraMind Discovery Dossier", md)
         self.assertIn("usgs_earthquakes", md)
+        self.assertIn("EAGLE EYE", md)
         self.assertIn("noaa_coops_water_level", md)
         self.assertIn("gbif_biodiversity", md)
 

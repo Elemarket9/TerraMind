@@ -89,6 +89,21 @@ class ChallengerTests(unittest.TestCase):
         b = decode_solar(self.v, self.acquisition("NRCan-DRAO", ("\n".join(flux) + "\n").encode()))
         return a, b
 
+    def test_eagle_eye_cross_source_solar_screen(self):
+        from terramind import eagle_eye
+
+        a, b = self.series()
+        plan = eagle_eye.freeze(self.v, [a, b])
+        ref = eagle_eye.run(self.v, plan)
+        evidence = eagle_eye.results(self.v, ref)
+        pair = evidence["associations"][0]
+        self.assertEqual(pair["selected_lag"], 0)
+        self.assertEqual(pair["status"], "HOLDOUT_SCREEN_SURVIVOR")
+        self.assertEqual(
+            evidence["research_questions"][-1]["status"], "AWAITING_INDEPENDENT_CHALLENGER"
+        )
+        self.assertEqual(eagle_eye.replay(self.v, ref), ref)
+
     def test_solar_duplicate_and_provisional_are_excluded(self):
         rows = list(silso_rows(b"2020;01;01;2020.001;0;1.0;5;1\n2020;01;02;2020.004;44;1.0;5;0\n"))
         self.assertTrue(rows[0]["usable"])
