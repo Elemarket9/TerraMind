@@ -135,3 +135,52 @@ and cannot establish independent planetary confirmation. The report retains
 event-row digests and all challenge metrics; original events are recomputable
 from the archived observations. The sky workflow is local and operator
 initiated; the existing service continues automatic coastal EAGLE EYE work.
+
+
+## Later-evidence CHALLENGER
+
+Every archived research question can request a fixed later interval. A follow-up
+does not search new lags, change the original direction or move its dates after
+seeing a result. Inputs must be new measurement bytes from the same scientific
+series with the same unit and time axis. The interval cannot overlap the usable
+time range of any original archive involved in the question, including data
+outside the original analysis window. Cross-archive Kepler timing is not
+supported pending separate validation.
+
+```bash
+# QUESTION_INDEX is the zero-based index in research_questions.
+# START and STOP are immutable grid boundaries, using the original axis.
+FOLLOWUP=$(python -m terramind --vault /path/to/vault eagle-followup-plan REPORT QUESTION_INDEX START STOP)
+RESULT=$(python -m terramind --vault /path/to/vault eagle-followup-run "$FOLLOWUP" NEW_SOURCE_A NEW_SOURCE_B)
+python -m terramind --vault /path/to/vault eagle-followup-results "$RESULT"
+python -m terramind.private_node --vault /path/to/vault eagle-followup-replay "$RESULT"
+```
+
+A lag candidate is tested in both halves of its new interval against the
+original frozen time-shift controls and direction. Insufficient or constant
+measurements stay unresolved; conflicting evidence is retained as
+`LAG_NOT_SUPPORTED_IN_FOLLOWUP`. A surviving lag is `LAG_REOBSERVED`, not an
+independent instrument verification or causality result.
+
+Weak candidate questions test recurrence of the original scale and direction
+after a past-only warm-up. Both the original fixed calibration and adaptive
+baseline must support the same later window. All tested, missed and rejected
+blocks are retained. A lack of recurrence during a sufficiently observed
+window is `NO_RECURRENCE_IN_ELIGIBLE_WINDOW`, not proof the original observation
+was false. Sparse coverage is `INSUFFICIENT_FOLLOWUP`. Replaying the original
+question and new evidence must derive exactly the same result address.
+The local registration timestamp is not externally attested; retrospective
+follow-up is not prospective proof.
+
+### Autonomous follow-up queue
+
+On each existing coastal empirical acquisition, the local service checks up to
+eight eligible waiting plans against the verified archive. It freezes at most
+one earliest candidate per unique source interval for a disjoint interval of
+the same duration, with up to 128 waiting plans. Other candidate questions
+remain in their original evidence. No additional network requests or external
+actions are initiated. A fixed window missed during downtime is visibly
+`WINDOW_MISSED`, rather than rerolled to an easier window. Completed receipts
+cannot be replaced by subsequent routine scans. Local status and discovery
+dossiers include the saved challenge references and outcomes. The CLI remains
+available for independently reviewed manual follow-up on other supported data.

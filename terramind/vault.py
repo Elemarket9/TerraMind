@@ -212,6 +212,14 @@ class Vault:
 
             validate(value)
             return
+        if value.get("schema") in (
+            "terramind.eagle-followup-plan.v1",
+            "terramind.eagle-followup-report.v1",
+        ):
+            from .eagle_followup import validate
+
+            validate(value)
+            return
         if value.get("schema") in ("terramind.eagle-eye-plan.v1", "terramind.eagle-eye-report.v1"):
             from .eagle_eye import validate
 
@@ -709,6 +717,14 @@ class Vault:
 
             yield from blob_refs(value)
             return
+        if value["schema"] in (
+            "terramind.eagle-followup-plan.v1",
+            "terramind.eagle-followup-report.v1",
+        ):
+            from .eagle_followup import blob_refs
+
+            yield from blob_refs(value)
+            return
         if value["schema"] in ("terramind.eagle-eye-plan.v1", "terramind.eagle-eye-report.v1"):
             from .eagle_eye import blob_refs
 
@@ -876,6 +892,14 @@ class Vault:
             return manifest
         if manifest["schema"] == "terramind.eagle-eye-sky.v1":
             from .eagle_eye_sky import verify_links
+
+            verify_links(self, manifest)
+            return manifest
+        if manifest["schema"] in (
+            "terramind.eagle-followup-plan.v1",
+            "terramind.eagle-followup-report.v1",
+        ):
+            from .eagle_followup import verify_links
 
             verify_links(self, manifest)
             return manifest

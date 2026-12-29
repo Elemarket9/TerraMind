@@ -23,6 +23,7 @@ from . import (
     bio_discovery,
     bio_lab,
     eagle_eye,
+    eagle_followup,
     live_empirical,
     online_research as online,
     research_cycle as cycle,
@@ -119,6 +120,14 @@ def state(vault):
                     state TEXT NOT NULL CHECK(state IN ('PENDING','ACQUIRED','COMPLETE','FAILED')),
                     attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL DEFAULT 0,
                     dataset TEXT, report TEXT, error TEXT, PRIMARY KEY(run_id,name)
+                );
+                CREATE TABLE IF NOT EXISTS eagle_followups(
+                    plan TEXT PRIMARY KEY, discovery TEXT NOT NULL,
+                    identity TEXT NOT NULL, start_tick INTEGER NOT NULL, stop_tick INTEGER NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('WAITING','COMPLETE','WINDOW_MISSED')),
+                    result TEXT, UNIQUE(identity,start_tick,stop_tick),
+                    CHECK((state='COMPLETE' AND result IS NOT NULL) OR
+                          (state!='COMPLETE' AND result IS NULL))
                 );
                 CREATE TABLE IF NOT EXISTS heart(
                     id INTEGER PRIMARY KEY CHECK(id=1), at REAL NOT NULL, state TEXT NOT NULL
@@ -244,6 +253,64 @@ def _bio(vault, db, run_id, config, now):
     LOG.info("completed observational biology %s %s", name, report)
 
 
+def _advance_eye_followups(vault, db, source, report):
+    """Reuse each new, ordinary coastal acquisition for a bounded future queue."""
+    series = eagle_eye.load(vault, source)
+    pending = db.execute(
+        "SELECT * FROM eagle_followups WHERE state='WAITING' AND identity=? "
+        "AND start_tick < ? ORDER BY start_tick LIMIT 8",
+        (series.identity, series.stop),
+    ).fetchall()
+    for job in pending:
+        plan = vault.verify(job["plan"])
+        require(
+            plan["schema"] == eagle_followup.PLAN
+            and plan["discovery"] == job["discovery"]
+            and plan["bounds"] == [job["start_tick"], job["stop_tick"]],
+            "Follow-up queue provenance mismatch",
+        )
+        if series.first > job["start_tick"]:
+            with db:
+                db.execute(
+                    "UPDATE eagle_followups SET state='WINDOW_MISSED' "
+                    "WHERE plan=? AND state='WAITING'",
+                    (job["plan"],),
+                )
+        elif series.stop >= job["stop_tick"]:
+            result = eagle_followup.run(vault, job["plan"], [source])
+            eagle_followup.replay(vault, result)
+            with db:
+                db.execute(
+                    "UPDATE eagle_followups SET state='COMPLETE',result=? "
+                    "WHERE plan=? AND state='WAITING'",
+                    (result, job["plan"]),
+                )
+    # One earliest candidate per source interval; all others stay in the
+    # archived discovery report and can receive their own manual follow-up.
+    evidence = eagle_eye.results(vault, report)
+    questions = evidence["research_questions"]
+    if (
+        not questions
+        or db.execute("SELECT count(*) FROM eagle_followups WHERE state='WAITING'").fetchone()[0]
+        >= 128
+    ):
+        return
+    start, stop = series.stop, series.stop + (series.stop - series.first)
+    if db.execute(
+        "SELECT 1 FROM eagle_followups WHERE identity=? AND start_tick=? AND stop_tick=?",
+        (series.identity, start, stop),
+    ).fetchone():
+        return
+    plan = eagle_followup.freeze(vault, report, 0, start, stop)
+    with db:
+        db.execute(
+            "INSERT INTO eagle_followups(plan,discovery,identity,start_tick,stop_tick,state) "
+            "VALUES(?,?,?,?,?,'WAITING')",
+            (plan, report, series.identity, start, stop),
+        )
+    LOG.info("frozen later EAGLE EYE follow-up %s", plan)
+
+
 def _empirical(vault, db, run_id, config, now):
     job = db.execute(
         "SELECT * FROM empirical WHERE run_id=? AND state IN ('PENDING','ACQUIRED') AND due<=? "
@@ -293,6 +360,7 @@ def _empirical(vault, db, run_id, config, now):
         eye_plan = eagle_eye.freeze(vault, [ref])
         eye_report = eagle_eye.run(vault, eye_plan)
         eagle_eye.replay(vault, eye_report)
+        _advance_eye_followups(vault, db, ref, eye_report)
     with db:
         db.execute(
             "UPDATE empirical SET state='COMPLETE',report=?,eagle_eye=?,error=NULL WHERE run_id=? AND name=?",
@@ -437,7 +505,13 @@ def tick(vault, db, config, now=None, stopping=None):
 def status(vault):
     path = vault.root / DB
     if not path.exists():
-        return {"service": "NOT_STARTED", "run": None, "biology": [], "empirical": []}
+        return {
+            "service": "NOT_STARTED",
+            "run": None,
+            "biology": [],
+            "empirical": [],
+            "eagle_followups": [],
+        }
     db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
     db.row_factory = sqlite3.Row
     try:
@@ -462,12 +536,21 @@ def status(vault):
             if (row and has_emp)
             else []
         )
+        has_followups = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='eagle_followups'"
+        ).fetchone()
+        followups = (
+            db.execute("SELECT * FROM eagle_followups ORDER BY start_tick DESC LIMIT 20").fetchall()
+            if has_followups
+            else []
+        )
         return {
             "service": heart["state"] if heart else "STARTING",
             "heartbeat": heart["at"] if heart else None,
             "run": dict(row) if row else None,
             "biology": [dict(job) for job in jobs],
             "empirical": [dict(job) for job in emp],
+            "eagle_followups": [dict(job) for job in followups],
         }
     finally:
         db.close()
