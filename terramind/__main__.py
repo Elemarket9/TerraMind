@@ -161,6 +161,26 @@ def main(argv=None) -> int:
     dreamcheck.add_argument("--minimum-improvement",type=float,default=0.05)
     dreamcheck.add_argument("--minimum-coverage",type=float,default=0.5)
     sub.add_parser("replay-dream-challenge",help="Replay all DREAM evidence").add_argument("address")
+    oracle=sub.add_parser("oracle-fit",help="Fit, select and calibrate daily forecast models in disjoint intervals")
+    oracle.add_argument("source")
+    for field in ("fit-start","fit-end","selection-end","calibration-end"):
+        oracle.add_argument("--"+field,required=True)
+    oracle.add_argument("--element")
+    oracle.add_argument("--horizons",nargs="+",type=int,default=[1,7,30])
+    oracle.add_argument("--alpha",type=float,default=0.1)
+    oracle.add_argument("--regularization",type=float,default=10.)
+    oracle.add_argument("--minimum",type=int,default=180)
+    ev=sub.add_parser("oracle-evaluate",help="Evaluate frozen model on a later historical period")
+    ev.add_argument("model");ev.add_argument("source");ev.add_argument("--end",required=True)
+    ev.add_argument("--rolling-days",type=int)
+    ev.add_argument("--minimum-resolved",type=int,default=180)
+    issue=sub.add_parser("oracle-issue",help="Record prospective forecasts at current UTC time")
+    issue.add_argument("model");issue.add_argument("source")
+    issue.add_argument("--rolling-days",type=int)
+    issue.add_argument("--minimum-resolved",type=int,default=180)
+    resolve=sub.add_parser("oracle-resolve",help="Score past issuance from a later native acquisition")
+    resolve.add_argument("issuance");resolve.add_argument("source")
+    sub.add_parser("replay-oracle",help="Replay ORACLE artifacts").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -320,6 +340,22 @@ def main(argv=None) -> int:
             case "replay-dream-challenge":
                 from .dream import replay_challenge
                 print("Reproduced:",replay_challenge(vault,args.address))
+            case "oracle-fit":
+                from .oracle import fit_oracle
+                print(fit_oracle(vault,args.source,args.fit_start,args.fit_end,args.selection_end,args.calibration_end,
+                                 args.element,args.horizons,args.alpha,args.regularization,args.minimum))
+            case "oracle-evaluate":
+                from .oracle import evaluate,evaluate_adaptive
+                print(evaluate_adaptive(vault,args.model,args.source,args.end,args.rolling_days,args.minimum_resolved) if args.rolling_days is not None else evaluate(vault,args.model,args.source,args.end))
+            case "oracle-issue":
+                from .oracle import issue
+                print(issue(vault,args.model,args.source,args.rolling_days,args.minimum_resolved if args.rolling_days is not None else None))
+            case "oracle-resolve":
+                from .oracle import resolve
+                print(resolve(vault,args.issuance,args.source))
+            case "replay-oracle":
+                from .oracle import replay_oracle
+                print("Reproduced:",replay_oracle(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
