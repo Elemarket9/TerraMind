@@ -23,6 +23,8 @@ from terramind.invention import (
     telemetry_graph,
     candidate_policies,
     baselines,
+    timestamp,
+    parse_timestamp,
 )
 from terramind.peer import manifest_dependencies as dependencies, replay_peer
 from test_temporal import fixture
@@ -35,6 +37,15 @@ class InventionTests(unittest.TestCase):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.v = Vault(Path(self.temp.name))
+
+    def test_iso_timestamp_compatibility_and_timezone_required(self):
+        z = "2026-12-29T09:00:00Z"
+        explicit = "2026-12-29T09:00:00+00:00"
+        self.assertTrue(timestamp(z))
+        self.assertEqual(parse_timestamp(z), parse_timestamp(explicit))
+        self.assertFalse(timestamp("2026-12-29T09:00:00"))
+        self.assertFalse(timestamp("2026-12-29T09:00:00ZZ"))
+        self.assertFalse(timestamp(None))
 
     def proposal(self, kind):
         return {

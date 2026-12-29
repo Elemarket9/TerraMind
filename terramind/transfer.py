@@ -15,7 +15,7 @@ import re
 import sqlite3
 
 from .vault import canonical, digest
-from .invention import require, keys, address, exact_int, timestamp, text
+from .invention import require, keys, address, exact_int, timestamp, text, parse_timestamp
 from .peer import crypto, load_key, fingerprint
 from . import worlds, physics_world as pw, earth_world as ew
 
@@ -33,7 +33,7 @@ SIG = re.compile(r"[0-9a-f]{128}")
 
 def time_value(x):
     require(timestamp(x), "Expected timezone-aware timestamp")
-    return datetime.fromisoformat(x).astimezone(timezone.utc)
+    return parse_timestamp(x).astimezone(timezone.utc)
 
 
 def now():

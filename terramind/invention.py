@@ -60,10 +60,21 @@ def refs(value, cap=16):
     )
 
 
+def parse_timestamp(x):
+    if not text(x, 40):
+        raise ValueError("Invalid timestamp")
+    # Python 3.10 does not accept the ISO 8601 UTC Z suffix natively.
+    value = datetime.fromisoformat(x[:-1] + "+00:00" if x.endswith("Z") else x)
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Expected timezone-aware timestamp")
+    return value
+
+
 def timestamp(x):
     try:
-        return text(x, 40) and datetime.fromisoformat(x).tzinfo is not None
-    except ValueError:
+        parse_timestamp(x)
+        return True
+    except (TypeError, ValueError):
         return False
 
 
