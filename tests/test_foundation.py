@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from terramind.ghcn import ingest, parse_daily, replay, station_metadata, validate_station
+from terramind.ghcn import BASE, ingest, ingest_native, parse_daily, replay, station_metadata, validate_station
 from terramind.vault import IntegrityError, Vault
 
 STATION = "JA000000001"
@@ -101,6 +101,41 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(len(obs), 28)
         self.assertIsNone(obs[0]["uncertainty"])
         self.assertIsNone(obs[0]["calibration"])
+
+    def fixture_native(self, *, changed_after=False, wrong_time=False, wrong_url=False):
+        inputs = {"version": VERSION, "stations": META, "daily": daily(),
+                  "version_after": b"changed" if changed_after else VERSION}
+        urls = {"version": "ghcnd-version.txt", "version_after": "ghcnd-version.txt",
+                "stations": "ghcnd-stations.txt", "daily": "all/" + STATION + ".dly"}
+        refs = {}
+        for i, (name, payload) in enumerate(inputs.items()):
+            t = f"2026-01-01T00:00:0{0 if wrong_time and name == 'version_after' else i}Z"
+            refs[name] = self.vault.publish_manifest({
+                "schema": "terramind.acquisition.v1", "acquired_at": t, "started_at": t,
+                "acquisition_id": f"{i:032x}", "byte_size": len(payload),
+                "content_type": "text/plain", "dataset_version": "fixture",
+                "etag": "", "expected_sha256": None, "format": "fixture",
+                "last_modified": "", "metadata_origin": "operator_supplied",
+                "origin": "https", "processing_level": "test-only",
+                "provider": "test_fixture", "rights": "test-only",
+                "sha256": self.vault.put(payload),
+                "source_uri": BASE + ("wrong" if wrong_url and name == "daily" else urls[name]),
+            })
+        return refs
+
+    def test_native_snapshot_preserves_acquisition_records_and_replays(self):
+        refs = self.fixture_native()
+        address = ingest_native(self.vault, STATION, refs)
+        self.assertEqual(self.vault.verify(address)["acquisitions"], refs)
+        self.assertEqual(replay(self.vault, address), address)
+        self.vault._path("manifests", refs["daily"]).unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.vault.verify(address)
+
+    def test_native_snapshot_rejects_wrong_version_time_and_source(self):
+        for variant in ({"changed_after": True}, {"wrong_time": True}, {"wrong_url": True}):
+            with self.subTest(variant=variant), self.assertRaises(ValueError):
+                ingest_native(self.vault, STATION, self.fixture_native(**variant))
 
     def test_traversal_address_rejected(self):
         with self.assertRaises(ValueError):

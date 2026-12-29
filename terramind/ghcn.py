@@ -114,10 +114,16 @@ def parse_daily(raw: bytes, station: str):
 
 
 def ingest(vault: Vault, station: str, stations: bytes, daily: bytes, version: bytes,
-           origin: str = "local_input") -> str:
+           origin: str = "local_input", acquisitions: dict[str, str] | None = None) -> str:
     validate_station(station)
-    if origin not in ("local_input", "noaa_download"):
+    if origin not in ("local_input", "noaa_download", "noaa_harvester"):
         raise ValueError("Invalid provenance origin")
+    if (origin == "noaa_harvester") != (acquisitions is not None):
+        raise ValueError("Native NOAA provenance requires acquisition references")
+    if acquisitions is not None:
+        verified = native_inputs(vault, station, acquisitions)
+        if verified != (stations, daily, version):
+            raise ValueError("Native acquisition bytes do not match the requested snapshot")
     sources = {}
     for name, data, url in (("stations", stations, BASE + "ghcnd-stations.txt"),
                             ("daily", daily, BASE + "all/" + station + ".dly"),
@@ -154,6 +160,8 @@ def ingest(vault: Vault, station: str, stations: bytes, daily: bytes, version: b
               "observations": {"sha256": vault.put(bytes(rows)), "format": "canonical-jsonl",
                                "count": total, "missing_count": missing, "provider_flagged_count": flagged,
                                "unknown_unit_count": unknown_units, "local_flagged_count": locally_flagged, "first_date": earliest, "last_date": latest}}
+    if acquisitions is not None:
+        result["acquisitions"] = acquisitions
     return vault.publish_manifest(result)
 
 
@@ -167,6 +175,43 @@ def fetch(vault: Vault, station: str) -> str:
     return ingest(vault, station, stations, daily, version, origin="noaa_download")
 
 
+
+def native_inputs(vault: Vault, station: str, acquisitions: dict[str, str]) -> tuple[bytes, bytes, bytes]:
+    """Resolve native acquisition records without asserting more than their evidence."""
+    validate_station(station)
+    expected = {
+        "stations": BASE + "ghcnd-stations.txt",
+        "daily": BASE + "all/" + station + ".dly",
+        "version": BASE + "ghcnd-version.txt",
+        "version_after": BASE + "ghcnd-version.txt",
+    }
+    if not isinstance(acquisitions, dict) or acquisitions.keys() != expected.keys():
+        raise ValueError("Expected station catalog, daily file and before/after version acquisitions")
+    records = {}
+    for name, url in expected.items():
+        record = vault.verify(acquisitions[name])
+        if (record.get("schema") != "terramind.acquisition.v1"
+                or record["origin"] != "https" or record["source_uri"] != url):
+            raise ValueError(f"Wrong native source for {name}")
+        if record["byte_size"] > MAX_INPUT:
+            raise ValueError("Native GHCN input exceeds the parser limit")
+        records[name] = record
+    # Version evidence must bracket the files, not just be copied from an unrelated run.
+    before, after = records["version"], records["version_after"]
+    if acquisitions["version"] == acquisitions["version_after"]:
+        raise ValueError("Independent before/after version acquisitions required")
+    for name in ("stations", "daily"):
+        if not before["acquired_at"] <= records[name]["started_at"] <= records[name]["acquired_at"] <= after["started_at"]:
+            raise ValueError("Native version observations do not bracket input acquisitions")
+    if before["sha256"] != after["sha256"]:
+        raise ValueError("Provider version changed during native acquisition; retry")
+    return tuple(vault.get(records[key]["sha256"]) for key in ("stations", "daily", "version"))
+
+
+def ingest_native(vault: Vault, station: str, acquisitions: dict[str, str]) -> str:
+    return ingest(vault, station, *native_inputs(vault, station, acquisitions),
+                  origin="noaa_harvester", acquisitions=acquisitions)
+
 def replay(vault: Vault, address: str) -> str:
     """Independently re-derive from immutable inputs, not mutable live URLs."""
     from .vault import IntegrityError
@@ -176,7 +221,7 @@ def replay(vault: Vault, address: str) -> str:
     refs = manifest["inputs"]
     reproduced = ingest(vault, manifest["station"]["station_id"],
                         *(vault.get(refs[name]["sha256"]) for name in ("stations", "daily", "version")),
-                        origin=manifest["origin"])
+                        origin=manifest["origin"], acquisitions=manifest.get("acquisitions"))
     if reproduced != address:
         raise IntegrityError("Replayed snapshot does not match the original manifest")
     return reproduced

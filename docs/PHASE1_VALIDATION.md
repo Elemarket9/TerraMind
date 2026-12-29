@@ -18,3 +18,31 @@ The provider dataset is periodically revised. A later fresh download will not ne
 The offline unit suite checks record parsing, recovery detection, missingness, provenance, deterministic replay, node portability, unexpected data and immutable content integrity. Its synthetic fixtures are only tests of software behavior.
 
 No cloud hosting has been deployed; no hardware outside the development environment was verified; no model has been trained.
+
+## Native C++ Harvester and Python parity (2026-12-29)
+
+The integrated native path was exercised against the same four publicly
+available GHCN stations. The Tokyo/Rio run used the native executable followed
+by Python ingest; the Nairobi/Reykjavik run used the public
+`fetch-ghcn-native` CLI. In both runs, the independently downloaded before/after
+version files matched. Every derived snapshot was verified and replayed to its
+identical content address. This is another acquisition of the same report
+version, not 274,153 additional independent observations.
+
+| Station | Native-derived snapshot SHA-256 | Daily element records |
+| --- | --- | ---: |
+| JA000047662 | faf3adb0506a82293650a64d0d7b9afca509b60c27cbf51fbfef4a7b27fb579e | 106415 |
+| BR000083743 | 09c96bdc5f7455fcf91698b41a94765e1ea933c556c45312fd741fc182139312 | 15891 |
+| KEM00063741 | a51cd4d18cf74db57352780720090da7ca1d5cab4f3c0d7d6f5d859fb27d936c | 40194 |
+| IC000004030 | db7039cf1bf51666f28dc78cce93c2dc24d88adf3e8a0c1e10544c5ae1bf42ef | 111653 |
+
+Local Linux build and 26 tests pass (13 foundation + 13 native integration):
+cross-language canonical byte parity, duplicate acquisition history, existing
+blob corruption refusal, expected checksum mismatch, shared quota even for
+unknown-length concurrent downloads, per-object limit, exclusive writer lock,
+HTTP error/partial/truncated/redirect refusal, TLS via a test-local trust root,
+actual mid-transfer process kill followed by clean restart, and native source
+version bracketing plus snapshot replay. Test-local HTTPS serves only isolated
+fixtures, not measured data. Live NOAA verification is separate. Native
+Windows, actual SDR hardware, authenticated satellite downloads, durable queued
+jobs, and validated Range resume are not certified by these tests.

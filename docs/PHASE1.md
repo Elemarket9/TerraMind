@@ -60,7 +60,7 @@ Check source terms and country/source-specific rights before redistributing data
 
 ## Phase 1 remaining work before gate
 
-- A common versioned observation envelope for additional source formats.
+- Native acquisition envelope and bounded C++ transport are now available: see [Harvester integration](HARVESTER.md). Richer structured observation envelopes for additional sources remain.
 - Satellite imagery, hydrology, ocean and other adapters; retain native coordinate grids, calibration and time resolution.
 - Streaming storage for larger data, bounds checking and interruption/recovery tests on supported Windows and Linux filesystems.
 - Independent reproducibility, provenance review and data-rights verification.
