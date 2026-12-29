@@ -54,6 +54,10 @@ The [DREAM WORLDS specification](docs/DREAM_WORLDS.md) defines counterfactual ph
 
 The [Virtual-to-Real dossier contract](docs/VIRTUAL_TO_REAL.md) defines human-reviewed candidate transfer, explicit unproven warnings, independent measured evidence and Virtual → Real → Virtual feedback. The [first executable handoff](docs/VIRTUAL_TO_REAL_IMPLEMENTATION.md) adds locally pinned human roles, signed evidence transitions and scoped model feedback. No autonomous physical experiment is authorized.
 
+## Computer Science research direction
+
+The [CS Lab specification](docs/CS_LAB.md) begins with 2-SAT certificates, a precisely restricted black-box lower bound, and evolved exact SAT heuristics. Consequential discoveries require a defensive impact and countermeasures companion. These are proposed benchmarks, not a solution of P versus NP.
+
 ## Local-first operation
 
 Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.
