@@ -412,7 +412,8 @@ def replay_peer(vault,address):
         from .evolution import replay_assessment as replay
     elif kind in ("terramind.invention-screen.v1","terramind.invention-confirmation.v1",
                   "terramind.invention-assessment.v1","terramind.invention-research-adapter.v1",
-                  "terramind.invention-water-screen.v1","terramind.invention-water-confirmation.v1"):
+                  "terramind.invention-water-screen.v1","terramind.invention-water-confirmation.v1",
+                  "terramind.invention-plant-screen.v1","terramind.invention-plant-confirmation.v1"):
         from .invention import replay
     else:
         raise ValueError("This peer root is integrity-verified but requires separate trusted native scientific replay")

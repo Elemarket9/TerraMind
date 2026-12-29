@@ -279,6 +279,12 @@ def main(argv=None) -> int:
     water.add_argument("--minimum-segment-days",type=int,default=7)
     for command in ("water-screen","water-confirm","water-replay"):
         sub.add_parser(command).add_argument("address")
+    plant=sub.add_parser("plant-generate",help="Freeze research plant-water controller campaign")
+    plant.add_argument("--training",nargs=3,required=True)
+    plant.add_argument("--holdout",nargs=3,action="append",required=True)
+    plant.add_argument("--seed",type=int,default=0)
+    for command in ("plant-screen","plant-confirm","plant-replay"):
+        sub.add_parser(command).add_argument("address")
     sub.add_parser("world-capabilities",help="List registered counterfactual world laboratories")
     world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
     world_create.add_argument("file",type=Path)
@@ -600,6 +606,19 @@ def main(argv=None) -> int:
             case "water-replay":
                 from .water import replay as water_replay
                 print("Reproduced:",water_replay(vault,args.address))
+            case "plant-generate":
+                from .plant import generate
+                def part(x):return dict(zip(("source","start","end"),x))
+                print(generate(vault,part(args.training),[part(h) for h in args.holdout],args.seed))
+            case "plant-screen":
+                from .plant import screen
+                print(screen(vault,args.address))
+            case "plant-confirm":
+                from .plant import confirm
+                print(confirm(vault,args.address))
+            case "plant-replay":
+                from .plant import replay
+                print("Reproduced:",replay(vault,args.address))
             case "world-capabilities":
                 from .worlds import capabilities
                 print(json.dumps(capabilities(),indent=2))
