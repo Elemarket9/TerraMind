@@ -68,6 +68,8 @@ The [research portfolio engine](docs/RESEARCH_PORTFOLIOS.md) freezes a multi-lab
 
 The [Mineral & Materials Lab](docs/MINERAL_MATERIALS_LAB.md) adds a broad geological research reach register, established medical-use context and a virtual protective-material design engine with mass-balance and release checks. No clinical efficacy or material validation is claimed.
 
+The [Regeneration & Ocean Lab](docs/REGENERATION_AND_OCEAN_LAB.md) adds an independently checked virtual repair-system analogy and provenance-bound NOAA marine surface temperature observations. The two evidence lanes are deliberately separate; neither establishes a regenerative treatment.
+
 ## Local-first operation
 
 For unpublished local experiments, use the [private offline research profile](docs/PRIVATE_RESEARCH.md). It maintains a separate local Vault, blocks external acquisition and sharing in that profile, and preserves independent scientific replay.
