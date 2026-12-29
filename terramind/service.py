@@ -1,0 +1,259 @@
+"""Supervised, persistent, opt-in autonomous research service.
+
+Launch is the deployment authorization for bounded public research. No code
+generation, external publication, wet-lab actions or new permissions occur.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+import json
+import logging
+import os
+from pathlib import Path
+import signal
+import sqlite3
+import threading
+import time
+
+from . import bio_discovery, bio_lab, online_research as online, research_cycle as cycle, research_portfolio as portfolio, worlds
+from .invention import exact_int, require
+from .vault import Vault
+
+LOG=logging.getLogger("terramind.service")
+DB="research-service.sqlite3"
+
+
+@dataclass(frozen=True)
+class Config:
+    poll: int=30
+    interval: int=86400
+    local_batch: int=2
+    online_batch: int=2
+    rows: int=3
+    timeout: int=15
+    max_bytes: int=20*1024**3
+    reserve: int=512*1024**2
+    models: tuple[str,...]=()
+    biology: bool=True
+
+    def validate(self):
+        require(exact_int(self.poll,5,3600) and exact_int(self.interval,3600,30*86400)
+                and exact_int(self.local_batch,1,portfolio.MAX_CAMPAIGNS)
+                and exact_int(self.online_batch,1,online.MAX_JOBS)
+                and exact_int(self.rows,1,online.MAX_ROWS) and exact_int(self.timeout,2,30)
+                and exact_int(self.max_bytes,1024**2,2**63-1)
+                and exact_int(self.reserve,1024**2,2**63-1)
+                and type(self.biology) is bool,"Invalid research service budget")
+        require(len(set(self.models))==len(self.models) and all(m in worlds.registry() for m in self.models),
+                "Unknown or duplicate research model")
+
+
+@contextmanager
+def state(vault):
+    if os.name!="posix":raise ValueError("Research service requires Linux/POSIX")
+    import fcntl
+    vault.root.mkdir(mode=0o700,parents=True,exist_ok=True)
+    fd=os.open(vault.root/".research-service.lock",os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as exc:raise ValueError("Research service already running for this Vault") from exc
+        db=sqlite3.connect(vault.root/DB,timeout=5)
+        db.row_factory=sqlite3.Row
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("PRAGMA foreign_keys=ON")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS runs(
+                    id INTEGER PRIMARY KEY, plan TEXT NOT NULL UNIQUE, checkpoint TEXT,
+                    began REAL NOT NULL, finished REAL, outcome TEXT,
+                    local_done INTEGER NOT NULL DEFAULT 0, local_total INTEGER NOT NULL DEFAULT 0,
+                    online_done INTEGER NOT NULL DEFAULT 0, online_total INTEGER NOT NULL DEFAULT 0,
+                    online_failed INTEGER NOT NULL DEFAULT 0, catalogue_count INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS one_active_run ON runs((1)) WHERE finished IS NULL;
+                CREATE TABLE IF NOT EXISTS biology(
+                    run_id INTEGER NOT NULL REFERENCES runs(id), name TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('PENDING','ACQUIRED','COMPLETE','FAILED')),
+                    attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL DEFAULT 0,
+                    dataset TEXT, report TEXT, error TEXT, PRIMARY KEY(run_id,name)
+                );
+                CREATE TABLE IF NOT EXISTS heart(
+                    id INTEGER PRIMARY KEY CHECK(id=1), at REAL NOT NULL, state TEXT NOT NULL
+                );
+            """)
+            db.commit()
+            yield db
+        finally:db.close()
+    finally:os.close(fd)
+
+
+def heartbeat(db,mode,now):
+    with db:
+        db.execute("INSERT INTO heart VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at,state=excluded.state",(now,mode))
+
+
+def storage_ok(vault,config):
+    # A soft budget: check before each tick, not a hard filesystem quota.
+    stat=os.statvfs(vault.root)
+    if stat.f_bavail*stat.f_frsize<config.reserve:return False
+    size=0
+    for root,dirs,files in os.walk(vault.root,followlinks=False):
+        for file in files:
+            try:size+=(Path(root)/file).lstat().st_size
+            except FileNotFoundError:continue
+            if size>=config.max_bytes:return False
+    return True
+
+
+def _active(db):
+    return db.execute("SELECT * FROM runs WHERE finished IS NULL").fetchone()
+
+
+def _start(vault,db,config,now):
+    # Existing active plans are never regenerated after a restart or config change.
+    seed=int(now*1000000)%(2**63)
+    plan=cycle.freeze(vault,models=list(config.models) or None,seeds=[seed],rows=config.rows)
+    with db:
+        run_id=db.execute("INSERT INTO runs(plan,began) VALUES(?,?)",(plan,now)).lastrowid
+        if config.biology:
+            db.executemany("INSERT INTO biology(run_id,name,state) VALUES(?,?,'PENDING')",
+                           [(run_id,name) for name in sorted(bio_lab.SOURCES)])
+    LOG.info("started research cycle %s",plan)
+    return _active(db)
+
+
+def _bio(vault,db,run_id,config,now):
+    job=db.execute("SELECT * FROM biology WHERE run_id=? AND state IN ('PENDING','ACQUIRED') AND due<=? "
+                   "ORDER BY CASE state WHEN 'ACQUIRED' THEN 0 ELSE 1 END, name LIMIT 1",(run_id,now)).fetchone()
+    if not job:return
+    name=job["name"]
+    if job["state"]=="PENDING":
+        try:ref=bio_lab.acquire(vault,name,config.timeout)
+        except online.FetchError as exc:
+            count=job["attempts"]+(exc.code!="provider-cooldown")
+            failure=not exc.retryable or count>=3
+            due=now+max(config.poll,exc.retry_after,60*2**min(count,3))
+            with db:db.execute("UPDATE biology SET state=?,attempts=?,due=?,error=? WHERE run_id=? AND name=?",
+                               ("FAILED" if failure else "PENDING",count,due,exc.code,run_id,name))
+            LOG.warning("biology %s source %s (%s)",name,"failed" if failure else "deferred",exc.code)
+            return
+        # Durable dataset checkpoint before fitting; a crash after this commit
+        # resumes the same source bytes, not a new download.
+        with db:db.execute("UPDATE biology SET state='ACQUIRED',dataset=?,attempts=attempts+1,error=NULL WHERE run_id=? AND name=?",
+                           (ref,run_id,name))
+    else:ref=job["dataset"]
+    require(vault.verify(ref)["schema"]==bio_lab.DATASET and vault.manifest(ref)["name"]==name,
+            "Biology checkpoint dataset mismatch")
+    report=bio_discovery.discover(vault,ref)
+    bio_discovery.replay(vault,report)
+    with db:db.execute("UPDATE biology SET state='COMPLETE',report=?,error=NULL WHERE run_id=? AND name=?",
+                       (report,run_id,name))
+    LOG.info("completed observational biology %s %s",name,report)
+
+
+def tick(vault,db,config,now=None,stopping=None):
+    config.validate()
+    realtime=now is None
+    now=time.time() if realtime else now
+    if stopping and stopping():return "STOPPING"
+    if not storage_ok(vault,config):
+        heartbeat(db,"PAUSED_STORAGE",now)
+        LOG.warning("storage budget reached; evidence retained; waiting")
+        return "PAUSED_STORAGE"
+    run=_active(db)
+    if run is None:
+        previous=db.execute("SELECT finished FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+        if previous and now<previous["finished"]+config.interval:
+            heartbeat(db,"WAITING",now)
+            return "WAITING"
+        run=_start(vault,db,config,now)
+    heartbeat(db,"RUNNING",now)
+    # Each batch uses existing durable research-cycle locking and replay.
+    # An interruption between these two databases is recovered by plan hash.
+    with closing(cycle.advance(vault,run["plan"],local_limit=config.local_batch,online_limit=config.online_batch,
+                               attempts=1,timeout=config.timeout)) as batch:
+        for ref in batch:
+            with db:db.execute("UPDATE runs SET checkpoint=? WHERE id=?",(ref,run["id"]))
+            heartbeat(db,"RUNNING",time.time())
+            if stopping and stopping():break
+    result=cycle.status(vault,run["plan"])
+    p,o=result["portfolio"],result["online"]
+    with db:db.execute("UPDATE runs SET checkpoint=?,local_done=?,local_total=?,online_done=?,online_total=?,online_failed=?,catalogue_count=? WHERE id=?",
+                       (result["checkpoint"],p["completed"],p["planned"],o["progress"],o["planned"],
+                        result["failed_online_jobs"],len(result["candidate_catalogue"]),run["id"]))
+    LOG.info("cycle %s local %s/%s online %s/%s (%s failed)",run["id"],p["completed"],p["planned"],
+             o["progress"],o["planned"],result["failed_online_jobs"])
+    if stopping and stopping():
+        heartbeat(db,"STOPPING",time.time());return "STOPPING"
+    if storage_ok(vault,config):_bio(vault,db,run["id"],config,time.time() if realtime else now)
+    pending=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state IN ('PENDING','ACQUIRED')",(run["id"],)).fetchone()[0]
+    if result["complete"] and pending==0:
+        failed=db.execute("SELECT count(*) FROM biology WHERE run_id=? AND state='FAILED'",(run["id"],)).fetchone()[0]
+        outcome="COMPLETE_WITH_SOURCE_FAILURES" if failed or result["failed_online_jobs"] else "COMPLETE"
+        with db:db.execute("UPDATE runs SET finished=?,outcome=? WHERE id=?",(time.time() if realtime else now,outcome,run["id"]))
+        heartbeat(db,"WAITING",time.time())
+        LOG.info("cycle %s %s",run["id"],outcome)
+        return outcome
+    heartbeat(db,"RUNNING",time.time())
+    return "RUNNING"
+
+
+def status(vault):
+    path=vault.root/DB
+    if not path.exists():return {"service":"NOT_STARTED","run":None,"biology":[]}
+    db=sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=5)
+    db.row_factory=sqlite3.Row
+    try:
+        # Consistent read while the runner writes later checkpoints.
+        db.execute("BEGIN")
+        heart=db.execute("SELECT * FROM heart WHERE id=1").fetchone()
+        row=db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+        jobs=db.execute("SELECT * FROM biology WHERE run_id=? ORDER BY name",(row["id"],)).fetchall() if row else []
+        return {"service":heart["state"] if heart else "STARTING","heartbeat":heart["at"] if heart else None,
+                "run":dict(row) if row else None,"biology":[dict(job) for job in jobs]}
+    finally:db.close()
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description="Persistent bounded TerraMind scientific research service")
+    parser.add_argument("--vault",type=Path,default=Path(os.environ.get("TERRAMIND_VAULT",".terramind-vault")))
+    parser.add_argument("--once",action="store_true",help="Run one immediate bounded research batch and exit")
+    parser.add_argument("--status",action="store_true",help="Read durable service state; no network")
+    parser.add_argument("--healthcheck",action="store_true",help="Check service heartbeat; no network")
+    for flag,env,default in (
+        ("poll","TERRAMIND_POLL_SECONDS",30),("interval","TERRAMIND_CYCLE_SECONDS",86400),
+        ("local-batch","TERRAMIND_LOCAL_BATCH",2),("online-batch","TERRAMIND_ONLINE_BATCH",2),
+        ("rows","TERRAMIND_METADATA_ROWS",3),("timeout","TERRAMIND_TIMEOUT_SECONDS",15),
+        ("max-bytes","TERRAMIND_MAX_VAULT_BYTES",20*1024**3),("reserve","TERRAMIND_RESERVE_BYTES",512*1024**2)):
+        parser.add_argument("--"+flag,type=int,default=os.environ.get(env,default))
+    parser.add_argument("--models",nargs="+",default=[])
+    parser.add_argument("--no-biology",action="store_true")
+    a=parser.parse_args(argv)
+    os.umask(0o077)
+    vault=Vault(a.vault)
+    if a.status or a.healthcheck:
+        s=status(vault)
+        if a.healthcheck:
+            # Long scientific batches/replay can legitimately exceed a poll.
+            return 0 if s.get("heartbeat") and time.time()-s["heartbeat"]<max(600,a.poll*3) and s["service"]!="STOPPED" else 1
+        print(json.dumps(s,indent=2));return 0
+    config=Config(a.poll,a.interval,a.local_batch,a.online_batch,a.rows,a.timeout,a.max_bytes,a.reserve,tuple(a.models),not a.no_biology)
+    config.validate()
+    logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
+    stop=threading.Event()
+    for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,lambda *_:stop.set())
+    with state(vault) as db:
+        try:
+            while not stop.is_set():
+                tick(vault,db,config,stopping=stop.is_set)
+                if a.once:break
+                stop.wait(config.poll)
+        finally:heartbeat(db,"STOPPED",time.time())
+    return 0
+
+
+if __name__=="__main__":
+    raise SystemExit(main())

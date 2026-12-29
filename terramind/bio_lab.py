@@ -174,7 +174,7 @@ def acquire(vault,name,timeout=20,fetcher=fetch):
         # Sources are hosted on the same origin; share cooldown.
         provider="bio-raw-github"
         delay=online._cooldown(db,provider)
-        if delay>5:raise ValueError("Biological data source cooldown active; retry later")
+        if delay>5:raise online.FetchError("provider-cooldown",True,int(delay)+1)
         if delay:time.sleep(delay)
         online._pace(db,provider,2)
         started=utc()
