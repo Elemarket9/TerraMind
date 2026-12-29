@@ -123,11 +123,11 @@ def fetch_page(url, headers):
         raise ValueError(f"Catalog HTTP {exc.code}; respect provider Retry-After {exc.headers.get('Retry-After','unspecified')}") from exc
 
 
-def page_manifest(vault,provider,url,body,headers,started):
+def page_manifest(vault,provider,url,body,headers,started,format="catalog-json"):
     return vault.publish_manifest({"schema":"terramind.acquisition.v1",
         "acquisition_id":uuid.uuid4().hex,"started_at":started,"acquired_at":utc(),
         "origin":"https","metadata_origin":"operator_supplied","source_uri":url,
-        "provider":provider,"dataset_version":"unknown","format":"catalog-json",
+        "provider":provider,"dataset_version":"unknown","format":format,
         "rights":"source-terms-review-required","processing_level":"catalog-metadata",
         "content_type":headers.get("content-type",""),"etag":headers.get("etag",""),
         "last_modified":headers.get("last-modified",""),"expected_sha256":None,
@@ -259,6 +259,10 @@ def replay_catalog(vault,address):
     manifest=vault.verify(address)
     if manifest["schema"]!="terramind.catalog.v1":
         raise ValueError("Not a catalog manifest")
+    if manifest["provider"]=="goes":
+        from .goes import replay_goes_catalog
+        replay_goes_catalog(vault,manifest)
+        return address
     limit=manifest["query"]["limit"]
     q=CatalogQuery(**manifest["query"])
     q.validate()

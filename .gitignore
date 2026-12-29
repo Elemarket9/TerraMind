@@ -226,3 +226,5 @@ __marimo__/
 .terramind-vault/
 # Native Harvester local default data/queue artifacts
 harvester/build/
+
+.venv-satellite/

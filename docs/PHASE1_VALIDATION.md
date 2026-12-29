@@ -103,3 +103,32 @@ Live evidence:
 
 NASA and CDSE live catalog queries succeeded. Account-authorized satellite
 payload downloads and real optical/radar decoders have not yet been certified.
+
+## Native NOAA satellite observations and spatial-temporal candidates (2026-12-29)
+
+Optional scientific environment: Python 3.12, NumPy 2.3.5, netCDF4 1.7.6,
+SciPy 1.17.0 and cftime 1.6.7. **51/51 tests** pass with the optional dependencies.
+Tests distinguish packed values, scaling, fill and quality flags; reject
+unsafe catalog XML, wrong object keys, grid mismatch and future leakage;
+check native adjacency and repeatable replay. Test fixtures remain isolated.
+
+Live public NOAA GOES-19 ABI mesoscale-1 channel 13, July 19 2025,
+12:00–12:05 UTC:
+
+- Catalog archive `7dbf3036089c47571cb8842da5671f2e74bd0881205333453dd4661356b10e8b`
+  replayed from 3 real listing pages; six native products queued and downloaded.
+- Each 500×500 scene supplied 250,000 grid samples (1,500,000 total across
+  six aligned frames), all quality-good and unmasked for this chosen subset.
+  Original NetCDF4 bytes, packed samples, flags, physical radiance, metadata
+  and native coordinate arrays archived; all six decoded raster snapshots
+  independently replayed to their identical addresses.
+- Target raster `d533b8e1b8c69c98bfaf1ba26df8bd7ab84d4829bb38981fd75ba084949e78ae`
+  analyzed using only the five prior frames. The exploratory temporal baseline
+  marked 45,973 candidate pixels, including 18,945 zero-dispersion deviations,
+  grouped into 23,971 four-neighbor components. Analysis manifest
+  `e2517b449826906fad53b49b3861466812f9376779e3ba487d857d8ec3849a4d`
+  verified and replayed byte-identically. These are algorithm outputs, not
+  independent discoveries, classified weather events, or safety predictions.
+
+No restricted satellite account credentials were used. NASA/CDSE authenticated
+payloads and independent scientific validation remain outstanding.

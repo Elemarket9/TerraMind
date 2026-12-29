@@ -58,6 +58,23 @@ def main(argv=None) -> int:
     catalog.add_argument("--page-size",type=int,default=20)
     catalog.add_argument("--max-pages",type=int,default=10)
     catalog.add_argument("--version")
+    goes=sub.add_parser("discover-goes",help="Discover public, lower-level NOAA GOES L1b radiance products")
+    goes.add_argument("satellite",type=int,choices=(16,17,18,19))
+    goes.add_argument("--hour",required=True)
+    goes.add_argument("--sector",choices=("M1","M2","C","F"),required=True)
+    goes.add_argument("--band",type=int,required=True)
+    goes.add_argument("--mode",type=int,default=6)
+    goes.add_argument("--limit",type=int,default=10)
+    goes.add_argument("--page-size",type=int,default=20)
+    goes.add_argument("--max-pages",type=int,default=10)
+    sub.add_parser("decode-goes",help="Decode verified NOAA GOES native radiance").add_argument("address")
+    sub.add_parser("replay-raster",help="Reproduce packed and calibrated raster from original NetCDF").add_argument("address")
+    raster_analysis=sub.add_parser("analyze-raster",help="Find past-only temporal radiance candidates and spatial groups")
+    raster_analysis.add_argument("target")
+    raster_analysis.add_argument("--history",nargs="+",required=True)
+    raster_analysis.add_argument("--min-history",type=int,default=3)
+    raster_analysis.add_argument("--threshold",default="4")
+    sub.add_parser("replay-raster-analysis",help="Reproduce archived temporal spatial analysis").add_argument("address")
     catalog_show=sub.add_parser("catalog-entries",help="Inspect archived discovery results")
     catalog_show.add_argument("address")
     sub.add_parser("replay-catalog",help="Rebuild catalog index from archived pages").add_argument("address")
@@ -117,6 +134,22 @@ def main(argv=None) -> int:
                                tuple(args.bbox.split(",")) if args.bbox else None,
                                args.limit,args.page_size,args.max_pages,args.version)
                 print(discover(vault,q))
+            case "discover-goes":
+                from .goes import GoesQuery,discover_goes
+                print(discover_goes(vault,GoesQuery(args.satellite,args.hour,args.sector,args.band,
+                                                   args.mode,args.limit,args.page_size,args.max_pages)))
+            case "decode-goes":
+                from .goes import decode_goes
+                print(decode_goes(vault,args.address))
+            case "replay-raster":
+                from .goes import replay_raster
+                print("Reproduced:",replay_raster(vault,args.address))
+            case "analyze-raster":
+                from .raster_patterns import analyze_raster
+                print(analyze_raster(vault,args.target,args.history,args.min_history,args.threshold))
+            case "replay-raster-analysis":
+                from .raster_patterns import replay_raster_analysis
+                print("Reproduced:",replay_raster_analysis(vault,args.address))
             case "catalog-entries":
                 from .catalog import entries
                 print(json.dumps(entries(vault,args.address),indent=2,ensure_ascii=False))

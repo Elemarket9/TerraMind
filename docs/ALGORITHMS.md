@@ -17,9 +17,13 @@ from scientific learning methods.
 | Provider cursor pagination, stable-ID deduplication and revision consistency | `discover`, `replay-catalog` |
 | Exact unit normalization and calendar/missingness checks | `fetch-ghcn-native`, snapshot replay |
 | Past-only rolling median and median absolute deviation | `analyze`, `replay-analysis` |
+| Bounded S3 catalog prefix and continuation-token traversal | `discover-goes`, `replay-catalog` |
+| Packed radiance calibration, native quality mask and grid identity | `decode-goes`, `replay-raster` |
+| Past-only per-pixel robust temporal baseline | `analyze-raster`, `replay-raster-analysis` |
+| Four-neighbor connected components and group geometry | Native raster analysis |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
-evidence is summarized in PHASE1_VALIDATION.md. No satellite image ML, forecast
+evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
 accuracy, new scientific law or distributed training is claimed.
 
 ## Subsequent algorithms (research roadmap, not implemented stubs)

@@ -188,7 +188,7 @@ seasonality-aware controls and independent holdouts.
 
 ## Next evidence-gated work
 
-Verified authorized satellite product downloads and native format decoders,
+Public NOAA GOES catalog, native decoding and temporal/spatial pattern memory are implemented: [satellite guide](SATELLITE.md). Verified account-authorized NASA/CDSE downloads, more native format decoders,
 richer structured spatial/time provenance, calibrated anomaly evaluation, precise
 sensor metadata, native Windows support, and independent replication.
 Do not enable synthetic SDR capture in the real observation pipeline.

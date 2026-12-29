@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import math
 from urllib.parse import urlsplit
 from contextlib import contextmanager
 from datetime import datetime
@@ -114,9 +115,61 @@ class Vault:
         return self._write("manifests", canonical(value))
 
     @staticmethod
+    def _validate_array(descriptor):
+        sizes={"|i1":1,"|u1":1,"<i2":2,"<u2":2,"<i4":4,"<u4":4,"<i8":8,"<u8":8,"<f4":4,"<f8":8}
+        if (not isinstance(descriptor,dict) or not isinstance(descriptor.get("sha256"),str)
+                or not SHA256.fullmatch(descriptor["sha256"]) or descriptor.get("dtype") not in sizes
+                or descriptor.get("order")!="C" or not isinstance(descriptor.get("shape"),list)
+                or not 1<=len(descriptor["shape"])<=2
+                or not all(type(n) is int and 1<=n<=4_000_000 for n in descriptor["shape"])):
+            raise IntegrityError("Invalid scientific array descriptor")
+        count=math.prod(descriptor["shape"])
+        if (count>4_000_000 or type(descriptor.get("byte_size")) is not int
+                or descriptor["byte_size"]!=count*sizes[descriptor["dtype"]]):
+            raise IntegrityError("Scientific array size or pixel cap mismatch")
+
+    @staticmethod
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if value.get("schema") in ("terramind.raster.v1","terramind.raster-analysis.v1"):
+            arrays=value.get("arrays")
+            if not isinstance(arrays,dict) or not arrays or len(arrays)>16:
+                raise IntegrityError("Invalid scientific array set")
+            for item in arrays.values():
+                Vault._validate_array(item)
+            if value["schema"]=="terramind.raster.v1":
+                required={"Rad","DQF","x","y","radiance","usable","x_radians","y_radians"}
+                if (arrays.keys()!=required or not isinstance(value.get("source_acquisition"),str)
+                        or not SHA256.fullmatch(value["source_acquisition"])
+                        or not isinstance(value.get("grid"),dict)
+                        or not isinstance(value.get("grid_identity"),str)
+                        or digest(canonical(value["grid"]))!=value["grid_identity"]):
+                    raise IntegrityError("Invalid native raster manifest")
+                shape=arrays["radiance"]["shape"]
+                if len(shape)!=2 or any(arrays[key]["shape"]!=shape for key in ("Rad","DQF","usable")):
+                    raise IntegrityError("Native raster array shape mismatch")
+                if (value["grid"].get("shape")!=shape
+                        or value["grid"].get("x")!=arrays["x_radians"]["sha256"]
+                        or value["grid"].get("y")!=arrays["y_radians"]["sha256"]):
+                    raise IntegrityError("Grid identity does not bind native coordinate arrays")
+                if (arrays["x_radians"]["shape"]!=[shape[1]] or arrays["y_radians"]["shape"]!=[shape[0]]
+                        or arrays["x"]["shape"]!=[shape[1]] or arrays["y"]["shape"]!=[shape[0]]
+                        or arrays["radiance"]["dtype"]!="<f8" or arrays["usable"]["dtype"]!="|u1"):
+                    raise IntegrityError("Native raster coordinate or dtype mismatch")
+            else:
+                required={"eligible","candidate","support_count","baseline_median","baseline_mad","deviation"}
+                refs=value.get("history")
+                if (arrays.keys()!=required or not isinstance(refs,list) or not 2<=len(refs)<=16
+                        or not all(isinstance(x,str) and SHA256.fullmatch(x) for x in refs)
+                        or len(set(refs))!=len(refs)
+                        or not isinstance(value.get("target"),str) or not SHA256.fullmatch(value["target"])
+                        or value["target"] in refs):
+                    raise IntegrityError("Invalid raster analysis manifest")
+                shapes=[x["shape"] for x in arrays.values()]
+                if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
+                    raise IntegrityError("Raster analysis array shape mismatch")
+            return
         if value.get("schema") == "terramind.analysis.v1":
             candidates=value.get("candidates")
             if (not isinstance(value.get("algorithm"),str)
@@ -133,7 +186,7 @@ class Vault:
         if value.get("schema") == "terramind.catalog.v1":
             pages=value.get("pages")
             index=value.get("index")
-            if (value.get("provider") not in ("nasa","copernicus") or value.get("catalog_only") is not True
+            if (value.get("provider") not in ("nasa","copernicus","goes") or value.get("catalog_only") is not True
                     or not isinstance(value.get("query"),dict)
                     or not isinstance(pages,list) or not 1<=len(pages)<=100
                     or not all(isinstance(ref,str) and SHA256.fullmatch(ref) for ref in pages)
@@ -187,6 +240,10 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value["schema"] in ("terramind.raster.v1","terramind.raster-analysis.v1"):
+            for descriptor in value["arrays"].values():
+                yield descriptor["sha256"]
+            return
         if value["schema"] == "terramind.analysis.v1":
             yield value["candidates"]["sha256"]
             return
@@ -212,16 +269,39 @@ class Vault:
             if (manifest["schema"] == "terramind.acquisition.v1"
                     and size != manifest["byte_size"]):
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"] in ("terramind.raster.v1","terramind.raster-analysis.v1"):
+            for descriptor in manifest["arrays"].values():
+                if self.verify_blob(descriptor["sha256"])!=descriptor["byte_size"]:
+                    raise IntegrityError("Scientific array bytes do not match descriptor")
+            if manifest["schema"]=="terramind.raster.v1":
+                record=self.manifest(manifest["source_acquisition"])
+                if record["schema"]!="terramind.acquisition.v1" or record["provider"]!="NOAA-GOES":
+                    raise IntegrityError("Raster source acquisition mismatch")
+                self.verify(manifest["source_acquisition"])
+            else:
+                for ref in [*manifest["history"],manifest["target"]]:
+                    raster=self.manifest(ref)
+                    if (raster["schema"]!="terramind.raster.v1"
+                            or raster["grid_identity"]!=manifest.get("grid_identity")
+                            or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
+                        raise IntegrityError("Analysis source or native grid mismatch")
+                    self.verify(ref)
         if manifest["schema"] == "terramind.analysis.v1":
             source=self.manifest(manifest["input_snapshot"])
             if source["schema"]!="terramind.snapshot.v1":
                 raise IntegrityError("Analysis input is not an observation snapshot")
             self.verify(manifest["input_snapshot"])
         if manifest["schema"] == "terramind.catalog.v1":
-            provider="NASA-CMR" if manifest["provider"]=="nasa" else "Copernicus-CDSE"
-            authority,path=(("cmr.earthdata.nasa.gov","/search/granules.json")
-                            if manifest["provider"]=="nasa" else
-                            ("catalogue.dataspace.copernicus.eu","/odata/v1/Products"))
+            if manifest["provider"]=="goes":
+                satellite=manifest["query"].get("satellite")
+                if type(satellite) is not int or satellite not in (16,17,18,19):
+                    raise IntegrityError("Invalid GOES catalog satellite")
+                provider="NOAA-GOES"
+                authority,path=f"noaa-goes{satellite}.s3.amazonaws.com","/"
+            elif manifest["provider"]=="nasa":
+                provider="NASA-CMR";authority,path="cmr.earthdata.nasa.gov","/search/granules.json"
+            else:
+                provider="Copernicus-CDSE";authority,path="catalogue.dataspace.copernicus.eu","/odata/v1/Products"
             if self.verify_blob(manifest["index"]["sha256"])>32*1024*1024:
                 raise IntegrityError("Catalog index exceeds size bound")
             index=json.loads(self.get(manifest["index"]["sha256"]))
