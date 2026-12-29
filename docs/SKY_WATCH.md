@@ -48,7 +48,18 @@ Use `--once` for one scheduling step; `--poll` controls the interval (default
 3600 seconds). The default soft storage budget is 20 GiB with 512 MiB free
 space reserve; configure with `--max-bytes`. The service requires a private
 owner-only directory, HTTPS access to public scientific archives, and a
-persistent volume. Provider requests and retries are bounded. A SQLite ledger
+persistent volume. Provider requests and retries are bounded. Timeouts are distinguished from
+other network failures. On a stellar-catalog timeout or active provider cooldown, the Kepler lane pins
+selection from the public MAST light-curve directory instead; it does not
+switch sources following access denials or invalid responses. Archived
+photometry is challenged and replayed before requesting KOI metadata. The
+photometry receipt remains visible in status even if catalog comparison is
+unavailable; it cannot establish novelty. A completed photometry job advances
+the Kepler cursor while catalog/TESS follow-up is persisted in a separate
+retry state, with a separate retry budget. Follow-up work is interleaved with
+new observations, without advancing or rewinding the survey cursor. A deferred Kepler job preserves
+its cursor, evidence and retry deadline while the TESS tile lane can continue
+(and vice versa). A SQLite ledger
 records the job cursor, failures, and immutable acquisition/report addresses;
 restarts reuse verified artifacts. Integrity failures pause the survey
 for inspection. Provider outages are not reported as scientific findings.

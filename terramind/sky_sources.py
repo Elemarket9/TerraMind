@@ -145,6 +145,30 @@ class _Links(HTMLParser):
             self.links.extend(v for k, v in attrs if k == "href" and isinstance(v, str))
 
 
+def archive_prefixes(raw):
+    parser = _Links()
+    parser.feed(raw.decode("utf-8", errors="strict"))
+    prefixes = sorted({int(v[:-1]) for v in parser.links if re.fullmatch(r"[0-9]{4}/", v)})
+    require(prefixes and len(prefixes) <= 10000, "Invalid Kepler archive prefix listing")
+    return prefixes
+
+
+def archive_prefix_url(prefix):
+    require(exact_int(prefix, 0, 9999), "Invalid Kepler archive prefix")
+    return f"{KEPLER}{prefix:04d}/"
+
+
+def archive_targets(raw, prefix):
+    archive_prefix_url(prefix)
+    parser = _Links()
+    parser.feed(raw.decode("utf-8", errors="strict"))
+    names = sorted(
+        {int(v[:-1]) for v in parser.links if re.fullmatch(rf"{prefix:04d}[0-9]{{5}}/", v)}
+    )
+    require(names and len(names) <= 100000, "Invalid Kepler archive target listing")
+    return names
+
+
 def kepler_files(raw, target):
     ident = f"{target:09d}"
     parser = _Links()
@@ -273,8 +297,15 @@ def fetch(url, timeout, limit):
             exc.code == 429 or exc.code >= 500,
             retry_seconds(exc.headers.get("Retry-After")),
         ) from exc
-    except (URLError, OSError, TimeoutError) as exc:
-        raise FetchError("sky-network-error", True, 60) from exc
+    except TimeoutError as exc:
+        raise FetchError("sky-request-timeout", True, 60) from exc
+    except (URLError, OSError) as exc:
+        code = (
+            "sky-request-timeout"
+            if isinstance(getattr(exc, "reason", None), TimeoutError)
+            else "sky-network-error"
+        )
+        raise FetchError(code, True, 60) from exc
 
 
 def archive(vault, url, provider, limit=META_LIMIT, timeout=20, fetcher=fetch):
