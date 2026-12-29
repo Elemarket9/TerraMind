@@ -23,8 +23,8 @@ TRACE_LIMIT=16*1024*1024
 
 
 def registry():
-    from . import physics_world
-    return {physics_world.MODEL:physics_world}
+    from . import physics_world, earth_world
+    return {physics_world.MODEL:physics_world, earth_world.MODEL:earth_world}
 
 
 def model(name):
@@ -158,6 +158,8 @@ def compute_report(vault,world):
     require(w["schema"]==WORLD,"Expected world")
     backend=model(w["model"])
     verdict,checks,metrics,rows=backend.challenge(w)
+    if w["parent"] and hasattr(backend,"compare_reference"):
+        backend.compare_reference(w,vault.manifest(w["parent"]),metrics,rows)
     out={"schema":REPORT,"model":w["model"],"validator":backend.VALIDATOR,"world":world,
          "lane":w["lane"],"evidence_kind":w["evidence_kind"],"verdict":verdict,
          "checks":checks,"metrics":metrics,"trace":trace_descriptor(vault,rows),"scope":backend.SCOPE}

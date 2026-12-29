@@ -83,3 +83,6 @@ safety warning without independent validation. No predetermined finish dates.
 
 - `dream.harmonic-world-sweep.v1`: deterministic reference and six counterfactual parameter worlds.
 - `challenger.oscillator-refinement.v1`: three Verlet resolutions, independent RK4, analytic trajectory and energy-conservation checks. See [Physics laboratory](PHYSICS_WORLDS.md).
+
+- `dream.earth-energy-world-sweep.v1`: reference energy-balance world and eight declared forcing/feedback/capacity interventions.
+- `challenger.earth-energy-refinement.v1`: analytic relaxation, implicit trapezoid, independent RK4, integrated-flux conservation and scoped reference differences. See [Counterfactual Earth](EARTH_WORLDS.md).
