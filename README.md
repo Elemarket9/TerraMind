@@ -58,6 +58,8 @@ The [Virtual-to-Real dossier contract](docs/VIRTUAL_TO_REAL.md) defines human-re
 
 The [CS Lab specification](docs/CS_LAB.md) begins with 2-SAT certificates, a precisely restricted black-box lower bound, and evolved exact SAT heuristics. Consequential discoveries require a defensive impact and countermeasures companion. CS-01 is implemented: see [exact 2-SAT evidence and proof scope](docs/CS_01_TWO_SAT.md). The other targets remain proposed benchmarks, not a solution of P versus NP.
 
+The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed path for aggregate health surveillance, benign therapeutic research calibration and settler health modeling. It is a proposed scope, not an implemented clinical or biological discovery capability.
+
 ## Local-first operation
 
 Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.
