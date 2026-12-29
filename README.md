@@ -40,7 +40,7 @@ TerraMind is free to investigate scientific hypotheses and challenge its own con
 
 ## Getting started
 
-The initial Phase 1 pipeline uses an independently operated local Vault and a worldwide NOAA GHCN-Daily adapter. See [the Phase 1 guide](docs/PHASE1.md) for commands, reproducibility checks and remaining evidence gates. The [C++ Harvester](docs/HARVESTER.md) streams native inputs into the same Vault; Python then derives validated observation snapshots. Durable parallel jobs, verified resume, bounded NASA/CDSE catalog discovery, and the first reproducible past-only anomaly baseline are implemented. [Native satellite decoding and spatial-temporal pattern memory](docs/SATELLITE.md) use real public NOAA ABI Level 1b radiance.
+The initial Phase 1 pipeline uses an independently operated local Vault and a worldwide NOAA GHCN-Daily adapter. See [the Phase 1 guide](docs/PHASE1.md) for commands, reproducibility checks and remaining evidence gates. The [C++ Harvester](docs/HARVESTER.md) streams native inputs into the same Vault; Python then derives validated observation snapshots. Durable parallel jobs, verified resume, bounded NASA/CDSE catalog discovery, and the first reproducible past-only anomaly baseline are implemented. [Native satellite decoding and spatial-temporal pattern memory](docs/SATELLITE.md) use real public NOAA ABI Level 1b radiance. [Seasonal and multiscale temporal learning](docs/TEMPORAL.md) adds prior-year analogs, disjoint-window change scores and held-out date-matched station associations.
 
 ## Local-first operation
 

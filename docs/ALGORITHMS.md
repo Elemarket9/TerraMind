@@ -21,6 +21,9 @@ from scientific learning methods.
 | Packed radiance calibration, native quality mask and grid identity | `decode-goes`, `replay-raster` |
 | Past-only per-pixel robust temporal baseline | `analyze-raster`, `replay-raster-analysis` |
 | Four-neighbor connected components and group geometry | Native raster analysis |
+| Prior-year seasonal analog median/MAD with leap alignment | `analyze-temporal` |
+| Multiscale disjoint-window residual median shifts | `analyze-temporal` |
+| Exact calendar-date join, tie-aware Spearman and chronological holdout support | `associate-temporal`, `replay-temporal` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -28,8 +31,8 @@ accuracy, new scientific law or distributed training is claimed.
 
 ## Subsequent algorithms (research roadmap, not implemented stubs)
 
-- **BARSACK**: empirical seasonal baselines, multiscale change-point and anomaly
-  scoring, irregular time-series alignment, spatial neighborhood consistency,
+- **BARSACK**: heterogeneous spatiotemporal source alignment, calibrated change-point
+  inference, irregular time-series alignment, spatial neighborhood consistency,
   calibrated missing-data and sensor-quality analysis.
 - **GENESIS**: contrastive/self-supervised representation learning, clustering,
   lagged dependency and spectral analysis, sparse symbolic regression,

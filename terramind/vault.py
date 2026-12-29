@@ -170,6 +170,21 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.temporal.v1", "terramind.association.v1"):
+            temporal = value["schema"] == "terramind.temporal.v1"
+            descriptor = value.get("rows" if temporal else "pairs")
+            refs = [value.get("snapshot")] if temporal else value.get("inputs")
+            if (not isinstance(refs,list) or len(refs)!=(1 if temporal else 2)
+                    or not all(isinstance(x,str) and SHA256.fullmatch(x) for x in refs)
+                    or len(set(refs))!=len(refs)
+                    or not isinstance(descriptor,dict)
+                    or not isinstance(descriptor.get("sha256"),str)
+                    or not SHA256.fullmatch(descriptor["sha256"])
+                    or type(descriptor.get("count")) is not int or not 0<=descriptor["count"]<=500000
+                    or not isinstance(value.get("parameters"),dict)
+                    or value.get("algorithm") != ("barsack.seasonal-multiscale.v1" if temporal else "barsack.matched-rank-holdout.v1")):
+                raise IntegrityError("Invalid temporal research manifest")
+            return
         if value.get("schema") == "terramind.analysis.v1":
             candidates=value.get("candidates")
             if (not isinstance(value.get("algorithm"),str)
@@ -244,6 +259,9 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.temporal.v1","terramind.association.v1"):
+            yield value["rows" if value["schema"]=="terramind.temporal.v1" else "pairs"]["sha256"]
+            return
         if value["schema"] == "terramind.analysis.v1":
             yield value["candidates"]["sha256"]
             return
@@ -286,6 +304,18 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"] in ("terramind.temporal.v1","terramind.association.v1"):
+            temporal = manifest["schema"] == "terramind.temporal.v1"
+            descriptor = manifest["rows" if temporal else "pairs"]
+            if self.verify_blob(descriptor["sha256"])>128*1024*1024:
+                raise IntegrityError("Temporal artifact exceeds size bound")
+            if len(self.get(descriptor["sha256"]).splitlines())!=descriptor["count"]:
+                raise IntegrityError("Temporal artifact row count mismatch")
+            for ref in ([manifest["snapshot"]] if temporal else manifest["inputs"]):
+                source = self.manifest(ref)
+                if source["schema"] != ("terramind.snapshot.v1" if temporal else "terramind.temporal.v1"):
+                    raise IntegrityError("Temporal source schema mismatch")
+                self.verify(ref)
         if manifest["schema"] == "terramind.analysis.v1":
             source=self.manifest(manifest["input_snapshot"])
             if source["schema"]!="terramind.snapshot.v1":

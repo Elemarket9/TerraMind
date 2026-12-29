@@ -93,6 +93,22 @@ def main(argv=None) -> int:
     analysis.add_argument("--threshold",default="4")
     sub.add_parser("analysis-results",help="Read archived anomaly candidates").add_argument("address")
     sub.add_parser("replay-analysis",help="Reproduce an analysis from archived input").add_argument("address")
+    temporal=sub.add_parser("analyze-temporal", help="Learn past-year seasonal and multiscale shifts")
+    temporal.add_argument("snapshot")
+    temporal.add_argument("element")
+    temporal.add_argument("--years",type=int,default=10)
+    temporal.add_argument("--radius",type=int,default=15)
+    temporal.add_argument("--min-years",type=int,default=3)
+    temporal.add_argument("--threshold",default="4")
+    temporal.add_argument("--scales",type=int,nargs="+",default=[7,30])
+    temporal.add_argument("--reference-days",type=int,default=90)
+    association=sub.add_parser("associate-temporal",help="Compare date-matched residuals across distinct stations")
+    association.add_argument("left")
+    association.add_argument("right")
+    for field in ("start","split","end"):
+        association.add_argument("--"+field,required=True)
+    association.add_argument("--minimum",type=int,default=60)
+    sub.add_parser("replay-temporal",help="Replay seasonal or association analysis").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -173,6 +189,16 @@ def main(argv=None) -> int:
             case "analyze":
                 from .anomaly import analyze
                 print(analyze(vault,args.snapshot,args.window,args.min_history,args.threshold))
+            case "analyze-temporal":
+                from .temporal import temporal
+                print(temporal(vault,args.snapshot,args.element,args.years,args.radius,args.min_years,
+                               args.threshold,tuple(args.scales),args.reference_days))
+            case "associate-temporal":
+                from .temporal import associate
+                print(associate(vault,args.left,args.right,args.start,args.split,args.end,args.minimum))
+            case "replay-temporal":
+                from .temporal import replay_temporal
+                print("Reproduced:",replay_temporal(vault,args.address))
             case "analysis-results":
                 record=vault.verify(args.address)
                 if record["schema"]!="terramind.analysis.v1":

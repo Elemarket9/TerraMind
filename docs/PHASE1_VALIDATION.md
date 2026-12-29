@@ -132,3 +132,35 @@ Live public NOAA GOES-19 ABI mesoscale-1 channel 13, July 19 2025,
 
 No restricted satellite account credentials were used. NASA/CDSE authenticated
 payloads and independent scientific validation remain outstanding.
+
+## Seasonality, multiscale shifts and matched-date station streams (2026-12-29)
+
+Reused verified original NOAA GHCN-Daily snapshot bytes (no synthetic source
+observations). Selected daily maximum temperature, TMAX, using the fixed
+10-year lookback, ±15 calendar-day neighborhood, at least 3 qualifying years,
+7- and 30-day recent windows and a disjoint 90-day reference.
+
+| Station | Eligible days | Seasonal baseline evaluated | Seasonal candidates | Shift windows evaluated | Shift candidates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nairobi | 4,844 | 1,971 | 5 | 1,382 | 0 |
+| Reykjavik | 28,428 | 27,333 | 47 | 54,505 | 8 |
+| Tokyo | 23,696 | 22,602 | 28 | 44,438 | 5 |
+
+These 51,906 evaluated daily observations and 100,325 window evaluations are
+not independent samples. The three temporal artifact addresses are
+`1029bee56531dca4765f63b977e0f8a421ede95055780f8d19ce070608d91966`,
+`283066c55af09833db86499ec5e2d425badacd24c88ef4b4326a927d93759e53` and
+`904f33ae2d140ea8a333ebc7401e41a146c5232e6440d3144a3c4fd50ad926a9`.
+
+Fixed association intervals [2000-01-01, 2020-01-01) and [2020-01-01, 2026-01-01):
+
+- Nairobi/Reykjavik: 607 earlier matched dates (Spearman −0.0092);
+  only 2 holdout matched dates, correctly withheld the holdout score.
+  Manifest `d76d4b612cd11c893143a93b98505c26e7da24caf6e3581f9fb93f11156189b1`.
+- Tokyo/Reykjavik: 5,840 earlier matched dates (−0.0368) and 180 holdout
+  matched dates (−0.2865), with 2,012 Reykjavik-only holdout dates.
+  Manifest `edc2f9e46246227bf0f8163aa7229aca87c9c96d66097cd018637aa50640eb28`.
+
+No persistent, independently validated association or scientific law is
+established; sparse holdout coverage and common provider matter. Exact daily
+date alignment is not validated simultaneity or geographic overlap.
