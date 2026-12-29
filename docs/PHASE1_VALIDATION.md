@@ -303,3 +303,51 @@ This bounded 0.2–15 day nominal-photometry experiment is not a
 refutation of the published proposed ~44-day QPO, nor a new AGN
 physical explanation. Further independent data and red-noise-aware
 evaluation are needed.
+
+## ORACLE — retrospective and prospective forecasts (2026-12-29)
+
+Four models compared on direct 1/7/30-day horizons; fixed fit 2005–2014,
+selection 2014–2017, calibration 2017–2020, evaluation 2020–2026
+(half-open date intervals; target cannot cross its partition).
+
+**Solar radio flux (NRCan DRAO):** selected persistence at 1 day and ridge at
+7 and 30 days. Fixed selected point MAE (sfu) vs persistence:
+5.79 vs 5.79, 17.70 vs 19.79, 18.91 vs 20.30, respectively.
+The fixed nominal 90% intervals covered only 45.1%, 50.4%, 47.8%.
+This is real counterevidence caused by a shifting regime, not hidden
+or omitted. An exploratory rolling resolved-error adaptation on the same
+history improved empirical coverage to 85.8%, 83.9%, 84.2%, still short
+of nominal. No independent certification or causal claim.
+Model `9c48b00ce4c3797f840ef73a359091b0f03a058a847ebf12da953d4420a9717d`;
+fixed evaluation `15435de3f53c64332ccbb98c79d5f89645f1c2e69b275ad8190d22c243d39f93`;
+adaptive evaluation `4f970951568ff50ba8de80f184a8130eb6629dee78c3bd726a824188c8e3c9c2`.
+
+**Reykjavik GHCN TMAX:** selected ridge for all three horizons. Evaluation
+on 2,189 / 2,183 / 2,160 matched historical origins. MAE in degrees C:
+1.562 / 2.378 / 2.609 versus persistence 1.652 / 2.927 / 3.730.
+Adaptive empirical interval coverage: 90.0% / 89.0% / 88.9%.
+Model `ed15ea555b34ad51b72325e4bab6219530e264ecf340e8e0a86bbfe434b7c5a1`;
+evaluation `32878969efd9dc2fa46a5d1989b8a827829e84723ae11f506e2c08a3e975f6a1`.
+This is a retrospective station benchmark, not a public weather or hazard
+forecast certification.
+
+### Timestamped solar radio predictions
+
+Original source available before issuance, latest eligible observation
+2026-12-28. Fixed interval issuance 2026-12-29 08:22:36 UTC,
+`f2722991050514b4e8c0c32b6ab95413498abaab821db81277b47cfca11a762b`.
+Rolling exploratory issuance 08:23:23 UTC,
+`42eea6859d3c7e4d0be033d2c736cd3792b9f83e9bfa67c2903535478fdc542b`.
+Both manifests are included verbatim in examples/oracle. Prediction
+targets and adapted intervals (sfu), before subsequent measurements:
+
+| Target 20:00 UTC | Point | Nominal interval (uncertified) |
+|---|---:|---:|
+| 2026-12-29 | 101.90 | 89.10–114.70 |
+| 2027-01-04 | 102.21 | 59.38–145.03 |
+| 2027-01-27 | 102.54 | 58.64–146.44 |
+
+These are experimental forecasts, not safety alerts, and outcome scores
+are not available yet. Reconcile against later verified native NRCan
+archives; do not change the already issued predictions or retrospectively
+modify thresholds. Preserve both original and adaptive comparisons.

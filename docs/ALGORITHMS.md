@@ -34,6 +34,9 @@ from scientific learning methods.
 | Frozen ephemeris holdout, local robust depth, phase controls, coverage and odd/even check | `challenge-dimming` |
 | Lomb–Scargle frequency proposals, harmonic regression and bounded model grammar | `dream-propose`, `replay-dream` |
 | Chronological model selection, prefix-only nuisance calibration and frozen-model counterevidence | `dream-challenge`, `replay-dream-challenge` |
+| Direct ridge forecasting and persistence/median/seasonal comparison | `oracle-fit` |
+| Disjoint model selection, residual quantile and rolling resolved-error calibration | `oracle-evaluate` |
+| Immutable prospective forecast issuance, interval score and later resolution | `oracle-issue`, `oracle-resolve`, `replay-oracle` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -48,9 +51,8 @@ accuracy, new scientific law or distributed training is claimed.
   lagged dependency and broader spectral analysis, sparse symbolic regression,
   graph-based hypothesis candidate generation, multiple-comparison controls,
   independent external replication, multiplicity correction and causal alternatives.
-- **ORACLE**: persistence and climatology baselines, probabilistic forecasts,
-  calibration, uncertainty intervals, proper scoring rules and lead-time
-  evaluation on held-out dates and regions.
+- **ORACLE**: validated multi-source probabilistic forecasting, independent geographic
+  and prospective evaluation, calibrated safety-warning thresholds and drift monitoring.
 - **EVOLUTION**: drift detection, reproducible experiment/parameter search,
   governed version selection, incremental and distributed training, content and
   provenance verification across independently run nodes. Each new method must

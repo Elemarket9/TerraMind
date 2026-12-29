@@ -170,6 +170,20 @@ class Vault:
                 if len(shapes[0])!=2 or any(x!=shapes[0] for x in shapes):
                     raise IntegrityError("Raster analysis array shape mismatch")
             return
+        if value.get("schema") in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1","terramind.oracle-issuance.v1","terramind.oracle-resolution.v1"):
+            kind=value["schema"]
+            algo={"terramind.oracle-model.v1":"oracle.daily-forecast.v1","terramind.oracle-evaluation.v1":"oracle.historical-evaluation.v1","terramind.oracle-issuance.v1":"oracle.forecast-issuance.v1","terramind.oracle-resolution.v1":"oracle.forecast-resolution.v1"}[kind]
+            refs=[value.get("source")]
+            if kind!="terramind.oracle-model.v1":
+                refs.append(value.get("issuance" if kind=="terramind.oracle-resolution.v1" else "model"))
+            if value.get("algorithm")!=algo or not all(isinstance(r,str) and SHA256.fullmatch(r) for r in refs):
+                raise IntegrityError("Invalid ORACLE manifest identity")
+            if kind in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1"):
+                desc=value.get("audit" if kind=="terramind.oracle-model.v1" else "rows")
+                if (not isinstance(desc,dict) or not isinstance(desc.get("sha256"),str) or not SHA256.fullmatch(desc["sha256"])
+                        or type(desc.get("count")) is not int or not 0<=desc["count"]<=500000):
+                    raise IntegrityError("Invalid ORACLE evidence descriptor")
+            return
         if value.get("schema") in ("terramind.dream-proposal.v1","terramind.dream-challenge.v1"):
             proposal=value["schema"]=="terramind.dream-proposal.v1"
             rows=value.get("periodogram" if proposal else "predictions")
@@ -329,6 +343,10 @@ class Vault:
             for descriptor in value["arrays"].values():
                 yield descriptor["sha256"]
             return
+        if value["schema"] in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1","terramind.oracle-issuance.v1","terramind.oracle-resolution.v1"):
+            if value["schema"] in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1"):
+                yield value["audit" if value["schema"]=="terramind.oracle-model.v1" else "rows"]["sha256"]
+            return
         if value["schema"] in ("terramind.dream-proposal.v1","terramind.dream-challenge.v1"):
             yield value["periodogram" if value["schema"]=="terramind.dream-proposal.v1" else "predictions"]["sha256"]
             return
@@ -388,6 +406,23 @@ class Vault:
                             or raster["arrays"]["radiance"]["shape"]!=manifest["arrays"]["candidate"]["shape"]):
                         raise IntegrityError("Analysis source or native grid mismatch")
                     self.verify(ref)
+        if manifest["schema"] in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1","terramind.oracle-issuance.v1","terramind.oracle-resolution.v1"):
+            kind=manifest["schema"]
+            if kind in ("terramind.oracle-model.v1","terramind.oracle-evaluation.v1"):
+                desc=manifest["audit" if kind=="terramind.oracle-model.v1" else "rows"]
+                if self.verify_blob(desc["sha256"])>64*1024*1024 or len(self.get(desc["sha256"]).splitlines())!=desc["count"]:
+                    raise IntegrityError("ORACLE evidence bound/count mismatch")
+            ref=manifest["source"]
+            source=self.manifest(ref)
+            if source["schema"] not in ("terramind.daily-series.v1","terramind.snapshot.v1"):
+                raise IntegrityError("ORACLE observation provenance mismatch")
+            self.verify(ref)
+            if kind!="terramind.oracle-model.v1":
+                ref=manifest["issuance" if kind=="terramind.oracle-resolution.v1" else "model"]
+                expected="terramind.oracle-issuance.v1" if kind=="terramind.oracle-resolution.v1" else "terramind.oracle-model.v1"
+                if self.manifest(ref)["schema"]!=expected:
+                    raise IntegrityError("ORACLE model/issuance provenance mismatch")
+                self.verify(ref)
         if manifest["schema"] in ("terramind.dream-proposal.v1","terramind.dream-challenge.v1"):
             proposal=manifest["schema"]=="terramind.dream-proposal.v1"
             desc=manifest["periodogram" if proposal else "predictions"]
