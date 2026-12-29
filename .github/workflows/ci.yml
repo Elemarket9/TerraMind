@@ -50,6 +50,8 @@ jobs:
           python -m pip install .
           terramind --help
           terramind-service --help
+          terramind-dream --help
+          terramind-dream --vault "$(mktemp -d)" --status
           terramind-service --vault "$(mktemp -d)" --status
           terramind-service --vault "$(mktemp -d)" --metrics
 
@@ -68,3 +70,6 @@ jobs:
           test "$uid" = "10001"
           docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m terramind:ci --status
           docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m terramind:ci --metrics
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --entrypoint python terramind:ci -m terramind.dream_loop --vault /var/lib/terramind \
+            --models math.rational-polynomial-identity.v1 --rounds 1 --workers 1
