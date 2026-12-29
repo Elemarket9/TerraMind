@@ -46,6 +46,10 @@ The initial Phase 1 pipeline uses an independently operated local Vault and a wo
 
 The [Invention Engine specification](docs/INVENTION_ENGINE.md) expands the research contract beyond equations to materials, devices, theories, systems and algorithms, on Earth and beyond. The [first executable milestone](docs/INVENTION_IMPLEMENTATION.md) now archives typed invention proposals, evaluates telemetry system designs using real observations and strong baselines, and replays existing formula/theory assessments. [Conservation-gated rainwater systems](docs/WATER_SYSTEMS.md) add a physical resource-allocation model, sensitivity tests and measured rainfall from multiple regions. Other domain validators remain unimplemented; no novel invention is claimed.
 
+## Dream Worlds research direction
+
+The [DREAM WORLDS specification](docs/DREAM_WORLDS.md) defines counterfactual physical and Earth-model laboratories, mathematical proof checks, and separate empirical, simulation and first-principles evidence lanes. It is a proposed next milestone, not a claim of implemented simulation or new laws.
+
 ## Local-first operation
 
 Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.
