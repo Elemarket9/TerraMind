@@ -189,7 +189,7 @@ def generate_attempts(r,w,ts,seed,algorithm=ALGORITHM):
             if pred is not None:predictions.append(pred)
         except (ValueError,ArithmeticError) as exc:
             records.append(attempt(operation,("Not generated within registered bounds: "+str(exc))[:490]))
-    if w["lane"]=="FIRST_PRINCIPLES" and r["verdict"]=="CONTRADICTED_IN_SCOPE":
+    if w["model"]==mw.MODEL and r["verdict"]=="CONTRADICTED_IN_SCOPE":
         kind="FORMAL_REPAIR"
         witness=r["metrics"].get("counterexample")
         if not isinstance(witness,dict):
@@ -215,7 +215,7 @@ def generate_attempts(r,w,ts,seed,algorithm=ALGORITHM):
                 add(rule,"Apply an independent registered structural algebraic rule; formal proof and usefulness must both pass.",
                     lambda rhs=rhs:(proposal_definition(w,ts,seed,r["world"],parameters={"left":left,"right":rhs}),None))
         add("symbolic_residual","Construct correction from exact polynomial residual, then verify revised claim independently.",full_fix)
-    elif w["lane"]=="FIRST_PRINCIPLES" and r["verdict"]=="INCONCLUSIVE":
+    elif w["model"]==mw.MODEL and r["verdict"]=="INCONCLUSIVE":
         kind="FORMAL_BUDGET"
         p=w["protocol"]
         if p==mw.protocol():
