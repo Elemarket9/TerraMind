@@ -1,9 +1,10 @@
 # Online research runner
 
 Every registered DREAM world has a research topic and a bounded source discovery
-plan. The 15-domain v1 catalogue covers physics, Earth models, mathematics,
-computing, plants, space, minerals, oceans, spacetime, matter, repair-system
-analogies, general relativity, quantum mechanics, cosmology and marine ecosystems.
+plan. The 23-domain append-only v1 catalogue covers the original physics, Earth,
+mathematics, computing, plant, space, materials, ocean, spacetime, matter, repair,
+relativity, quantum, cosmology and marine domains, plus eight biological domains.
+See [Biology laboratories](BIOLOGY_ENGINES.md).
 
 This is a public-source acquisition and discovery layer, not a general-purpose
 browser, trained scientific model, or automatic proof evaluator. It can run
@@ -17,11 +18,11 @@ is required for these public endpoints.
 ```bash
 VAULT="$HOME/.terramind-research"
 PLAN=$(python -m terramind --vault "$VAULT" online-plan --rows 5)
-python -m terramind --vault "$VAULT" online-run "$PLAN" --limit 30
+python -m terramind --vault "$VAULT" online-run "$PLAN" --limit 46
 python -m terramind --vault "$VAULT" online-status "$PLAN"
 ```
 
-The plan covers two public metadata queries per domain (30 requests at most
+The plan covers two public metadata queries per domain (46 requests at most
 before retries). The runner prints the checkpoint after each completed or failed
 job. To resume interrupted or rate-limited work, run the same plan again.
 Use the plan hash with status to retrieve the latest durable checkpoint. A
@@ -71,7 +72,7 @@ NOAA observations are kept in their own empirical evidence lane.
 - Fixed HTTPS API origins and paths, validated plan URLs, no redirects,
   no arbitrary URL following, no credentials or execution of retrieved content.
 - TLS certificate verification; bounded request timeouts, 1–3 attempts,
-  maximum 2 MiB response, 1–10 indexed records, 1–32 jobs per plan.
+  maximum 2 MiB response, 1–10 indexed records, 1–64 jobs per plan.
   Socket/header delays can exceed the application-level elapsed time budget;
   use process supervision if a hard wall-clock limit is required.
 - Per-provider request pacing and persistent Retry-After handling. A long

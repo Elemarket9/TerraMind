@@ -329,6 +329,11 @@ def main(argv=None, *, private=False) -> int:
     run_cycle.add_argument("--byte-limit",type=int,default=2*1024*1024)
     sub.add_parser("cycle-status",help="Retrieve checkpoint and DOI candidate catalogue").add_argument("address")
     sub.add_parser("cycle-replay",help="Replay both lanes without internet").add_argument("address")
+    biodiversity=sub.add_parser("biodiversity-count",help="Retrieve aggregate GBIF indexed occurrence count")
+    biodiversity.add_argument("year",type=int)
+    biodiversity.add_argument("--timeout",type=int,default=20)
+    sub.add_parser("biodiversity-decode",help="Decode archived aggregate GBIF response").add_argument("address")
+    sub.add_parser("biodiversity-replay",help="Replay archived aggregate count offline").add_argument("address")
     world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
     world_create.add_argument("file",type=Path)
     world_gen=sub.add_parser("world-generate",help="Generate a frozen, typed world campaign")
@@ -681,6 +686,15 @@ def main(argv=None, *, private=False) -> int:
                 print(confirm(vault,args.address))
             case "plant-replay":
                 from .plant import replay
+                print("Reproduced:",replay(vault,args.address))
+            case "biodiversity-count":
+                from .biodiversity_records import acquire
+                print(acquire(vault,args.year,args.timeout))
+            case "biodiversity-decode":
+                from .biodiversity_records import decode
+                print(decode(vault,args.address))
+            case "biodiversity-replay":
+                from .biodiversity_records import replay
                 print("Reproduced:",replay(vault,args.address))
             case "cycle-plan":
                 from .research_cycle import freeze
