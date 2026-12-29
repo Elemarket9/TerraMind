@@ -64,6 +64,8 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [research cycle coordinator](docs/RESEARCH_CYCLE.md) runs independent internet discovery and local Challenger campaigns under one durable plan, with a DOI candidate catalogue and separate evidence lanes. Resume across interruptions and replay both lanes offline.
+
 The [online research runner](docs/ONLINE_RESEARCH.md) independently queries public scientific publication and dataset metadata for every registered world, checkpoints bounded research plans, archives raw responses and replays evidence offline. Actual NOAA coastal observation retrieval is supported with a selected station and date window. Metadata discovery is not scientific confirmation.
 
 The [dedicated universe engines](docs/DEDICATED_UNIVERSE_ENGINES.md) implement typed general-relativity, quantum, cosmology and abstract marine ecosystem studies with independently checkable results.

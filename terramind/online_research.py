@@ -465,10 +465,10 @@ def advance(vault,root,limit=2,attempts=2,timeout=20,byte_limit=MAX_BYTES,fetche
             yield checkpoint
 
 
-def status(vault,root):
+def status(vault,root,latest=True):
     plan_ref,plan,results=_read(vault,root)
     database=vault.root/"online-research.sqlite3"
-    if database.exists() and root==plan_ref:
+    if latest and database.exists() and root==plan_ref:
         db=sqlite3.connect(database.resolve().as_uri()+"?mode=ro",uri=True,timeout=5)
         try:
             row=db.execute("SELECT checkpoint FROM progress WHERE plan=?",(plan_ref,)).fetchone()
