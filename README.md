@@ -64,6 +64,8 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Local-first operation
 
+For unpublished local experiments, use the [private offline research profile](docs/PRIVATE_RESEARCH.md). It maintains a separate local Vault, blocks external acquisition and sharing in that profile, and preserves independent scientific replay.
+
 Every node runs independently on an ordinary PC without a required cloud provider, account, or centralized server. The content-addressed Vault lives on the operator's filesystem. Future peer sharing must preserve provenance and permit independent verification; a single central brain is not required. Hosting demonstrations is optional.
 
 ## Open source and contribution

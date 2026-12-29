@@ -10,9 +10,11 @@ from .vault import Vault
 from .native import fetch_native
 
 
-def main(argv=None) -> int:
+def main(argv=None, *, private=False) -> int:
+    if private:
+        from .private_node import default_vault, prepare_vault, require_local_command
     parser = argparse.ArgumentParser(description="TerraMind Barsack Foundation")
-    parser.add_argument("--vault", type=Path, default=Path(".terramind-vault"))
+    parser.add_argument("--vault", type=Path, default=default_vault() if private else Path(".terramind-vault"))
     sub = parser.add_subparsers(dest="command", required=True)
     local = sub.add_parser("ingest-ghcn", help="Ingest existing GHCN-Daily files offline")
     local.add_argument("station")
@@ -311,8 +313,12 @@ def main(argv=None) -> int:
     for command in ("transfer-register","transfer-status","transfer-untrust","transfer-feedback","transfer-replay"):
         sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
-    vault = Vault(args.vault)
     try:
+        if private:
+            require_local_command(args.command)
+            args.vault = args.vault.expanduser()
+            prepare_vault(args.vault)
+        vault = Vault(args.vault)
         match args.command:
             case "ingest-ghcn":
                 address = ingest(vault, args.station, *(read_limited(getattr(args, key))
