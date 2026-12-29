@@ -16,6 +16,8 @@ TerraMind is an independent scientific discovery project. Its mission is to lear
 - **CHALLENGER:** Invite independent reproduction and adversarial scientific review. Evaluate on unseen periods and regions, control for multiple comparisons, and publish failures as well as successes.
 - **ORACLE:** Record probabilistic forecasts before the outcome; track calibration, lead time, false alarms, and missed events.
 
+The [Universal Discovery Reach contract](docs/DISCOVERY_REACH.md) defines how BARSACK explores across disciplines, discovers missing research coverage and submits new questions to independent CHALLENGER checks. No fixed list of disciplines is the ceiling.
+
 ## Evidence-gated roadmap
 
 | Phase | Mission | Evidence required to advance |
@@ -57,6 +59,8 @@ The [Virtual-to-Real dossier contract](docs/VIRTUAL_TO_REAL.md) defines human-re
 ## Computer Science research direction
 
 The [CS Lab specification](docs/CS_LAB.md) begins with 2-SAT certificates, a precisely restricted black-box lower bound, and evolved exact SAT heuristics. Consequential discoveries require a defensive impact and countermeasures companion. CS-01 is implemented: see [exact 2-SAT evidence and proof scope](docs/CS_01_TWO_SAT.md). The other targets remain proposed benchmarks, not a solution of P versus NP.
+
+The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed path for aggregate health surveillance, benign therapeutic research calibration, settler health modeling, **plant intelligence and agriculture**, and **ecosystems and biodiversity**. It is a proposed scope, not an implemented clinical or biological discovery capability.
 
 ## Local-first operation
 
