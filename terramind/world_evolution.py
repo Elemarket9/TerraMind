@@ -223,7 +223,7 @@ def generate_attempts(r,w,ts,seed,algorithm=ALGORITHM):
         else:
             add("registered_proof_budget","Expand search budget only; leave the mathematical statement unchanged.",
                 lambda:(proposal_definition(w,ts,seed,r["world"],protocol=mw.protocol()),None))
-    elif w["lane"]=="SIMULATION" and r["verdict"]=="INCONCLUSIVE":
+    elif w["model"] in (pw.MODEL,ew.MODEL) and r["verdict"]=="INCONCLUSIVE":
         kind="NUMERICAL_REFINEMENT"
         for factor in (2,4,8,16,32,64,128,256):
             n=w["protocol"]["steps"]*factor
@@ -232,7 +232,7 @@ def generate_attempts(r,w,ts,seed,algorithm=ALGORITHM):
                 continue
             add("steps_x"+str(factor),"Refine only time resolution; same world, claim, tolerance and horizon.",
                 lambda n=n:(proposal_definition(w,ts,seed,r["world"],protocol={**w["protocol"],"steps":n}),None))
-    elif w["lane"]=="SIMULATION" and r["verdict"] in ("SIMULATION_SUPPORTED","CONTRADICTED_IN_SCOPE"):
+    elif w["model"] in (pw.MODEL,ew.MODEL) and r["verdict"] in ("SIMULATION_SUPPORTED","CONTRADICTED_IN_SCOPE"):
         kind="MODEL_TRANSFER"
         factors=(.98,1.02,1.10) if w["model"]==pw.MODEL else (.8,1.1,1.25)
         for f in factors:
