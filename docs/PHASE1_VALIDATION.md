@@ -422,3 +422,29 @@ a real qualifying promotion and append-only rollback, stale-head fencing,
 interval reuse prevention, insufficient-evidence rejection and immutable
 SQLite event triggers. Fixtures are not empirical observations. No
 production model or deployment changed.
+
+## Wide DREAM and cold CHALLENGER (2026-12-29)
+
+Real active galaxy KIC 9650712, previously archived native Kepler Q11
+training and Q12/Q13 later observations. Search seed 1729, 1,200
+syntax-distinct generated mathematical candidates, including 477
+mutations, up to ten terms and 87 observed tree nodes. Fifty candidates
+contained sin/exp/log in the same tree; 17 contained all three along a
+nested path, including two explicit log → exp → sin paths. Sixty separate
+conceptual physical questions are stored as untested speculation, with
+required additional evidence.
+
+Proposal `e0e611c2351684f1d8393f04a6a57a0f18ce831c3e7ea20bca1a6513a9e12e82`.
+Of 1,200 trials, 614 fitted; 586 failed numeric/domain/degeneracy checks.
+Cold screen evaluated every candidate on the chronological later suffix:
+586 invalid fits, one invalid validation domain, 561 failed the strongest
+baseline, 52 passed screening. Only the three highest ranked
+screen-passers were shortlisted; the other 49 were not tested on the
+later quarters. Screen
+`033b9fdc4d53b759f95d63d27db3a827f0d35a58d984c8a60281b2c7496c4ca4`.
+All three finalists failed at least one of the required later-quarter
+checks (in fact all 12 finalist/quarter/channel combinations challenged).
+Confirmation `d217bb9c71462cfee4ac34b8db3a2443461b7129c70979186cef532b56cf1a8f`.
+Verdict `no_confirmed_candidate`. Zero survivors is a valid result and
+does not contradict the separate published ~44-day hypothesis outside
+the bounded period search. No new physical explanation is established.

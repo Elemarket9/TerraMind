@@ -215,6 +215,26 @@ def main(argv=None) -> int:
     rb=sub.add_parser("evolution-rollback",help="Append rollback to prior local research model")
     rb.add_argument("--expected-head",required=True);rb.add_argument("--reason",required=True)
     sub.add_parser("evolution-status",help="Inspect local versioned research events")
+    wild=sub.add_parser("wild-dream",help="Generate a broad population of speculative mathematical hypotheses")
+    wild.add_argument("training")
+    wild.add_argument("--count",type=int,default=1200)
+    wild.add_argument("--seed",type=int,default=1729)
+    wild.add_argument("--max-terms",type=int,default=10)
+    wild.add_argument("--max-depth",type=int,default=6)
+    wild.add_argument("--max-nodes",type=int,default=160)
+    wild.add_argument("--channel",choices=("sap","pdc"),default="sap")
+    wild.add_argument("--min-period",type=float,default=.2)
+    wild.add_argument("--max-period",type=float,default=15.)
+    sub.add_parser("replay-wild",help="Replay broad hypothesis generation").add_argument("address")
+    cold=sub.add_parser("cold-screen",help="Screen every hypothesis against strong baselines")
+    cold.add_argument("proposal");cold.add_argument("--min-gain",type=float,default=.05)
+    cold.add_argument("--max-finalists",type=int,default=3)
+    sub.add_parser("replay-cold-screen",help="Replay cold screening").add_argument("address")
+    confirm=sub.add_parser("cold-confirm",help="Challenge frozen survivors against later quarters")
+    confirm.add_argument("screen");confirm.add_argument("holdouts",nargs="+")
+    confirm.add_argument("--minimum-gain",type=float,default=.05)
+    confirm.add_argument("--minimum-coverage",type=float,default=.5)
+    sub.add_parser("replay-cold-confirm",help="Replay later confirmation").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -425,6 +445,25 @@ def main(argv=None) -> int:
             case "evolution-status":
                 from .evolution import ResearchRegistry
                 print(json.dumps(ResearchRegistry(vault).status(),indent=2))
+            case "wild-dream":
+                from .wild_dream import propose
+                print(propose(vault,args.training,args.count,args.seed,args.max_terms,args.max_depth,args.max_nodes,
+                              min_period=args.min_period,max_period=args.max_period,channel=args.channel))
+            case "replay-wild":
+                from .wild_dream import replay_wild
+                print("Reproduced:",replay_wild(vault,args.address))
+            case "cold-screen":
+                from .wild_dream import screen
+                print(screen(vault,args.proposal,args.min_gain,args.max_finalists))
+            case "replay-cold-screen":
+                from .wild_dream import replay_screen
+                print("Reproduced:",replay_screen(vault,args.address))
+            case "cold-confirm":
+                from .wild_dream import confirm
+                print(confirm(vault,args.screen,args.holdouts,args.minimum_gain,args.minimum_coverage))
+            case "replay-cold-confirm":
+                from .wild_dream import replay_confirm
+                print("Reproduced:",replay_confirm(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
