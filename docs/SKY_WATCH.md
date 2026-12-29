@@ -27,8 +27,10 @@ claims comprehensive sky coverage, or publishes findings automatically.
 
 ## Linux or cloud VM
 
-Run the dedicated worker rather than changing the standard development
-service:
+The default full deployment starts the dedicated sky worker alongside
+the research service and offline DREAM: `docker compose up -d --build`.
+For a sky-only node or diagnostic deployment, use the following standalone
+file. It defines the same sky worker and named volume:
 
 ```sh
 docker compose -f compose.sky.yaml up -d --build
@@ -45,8 +47,10 @@ python -m terramind.sky_watch --vault .terramind-sky --status
 ```
 
 Use `--once` for one scheduling step; `--poll` controls the interval (default
-3600 seconds). The default soft storage budget is 20 GiB with 512 MiB free
-space reserve; configure with `--max-bytes`. The service requires a private
+3600 seconds). The standalone CLI default soft storage budget is 20 GiB with 512 MiB free
+space reserve; configure with `--max-bytes`. Both Compose launch paths set
+a 60-second poll and 20 GiB soft budget by default, tunable using
+`TERRAMIND_SKY_POLL_SECONDS` and `TERRAMIND_SKY_MAX_VAULT_BYTES`. The service requires a private
 owner-only directory, HTTPS access to public scientific archives, and a
 persistent volume. Provider requests and retries are bounded. Timeouts are distinguished from
 other network failures. On a stellar-catalog timeout or active provider cooldown, the Kepler lane pins
