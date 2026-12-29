@@ -279,6 +279,13 @@ def main(argv=None) -> int:
     water.add_argument("--minimum-segment-days",type=int,default=7)
     for command in ("water-screen","water-confirm","water-replay"):
         sub.add_parser(command).add_argument("address")
+    sub.add_parser("world-capabilities",help="List registered counterfactual world laboratories")
+    world_create=sub.add_parser("world-create",help="Archive an inert world definition JSON")
+    world_create.add_argument("file",type=Path)
+    world_gen=sub.add_parser("world-generate",help="Generate a frozen, typed world campaign")
+    world_gen.add_argument("model");world_gen.add_argument("--seed",type=int,default=0)
+    for command in ("world-challenge","world-replay"):
+        sub.add_parser(command).add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -575,6 +582,23 @@ def main(argv=None) -> int:
             case "water-replay":
                 from .water import replay as water_replay
                 print("Reproduced:",water_replay(vault,args.address))
+            case "world-capabilities":
+                from .worlds import capabilities
+                print(json.dumps(capabilities(),indent=2))
+            case "world-create":
+                from .worlds import create
+                if args.file.stat().st_size>128*1024:
+                    raise ValueError("World definition exceeds bound")
+                print(create(vault,json.loads(args.file.read_text(encoding="utf-8"))))
+            case "world-generate":
+                from .worlds import generate
+                print(generate(vault,args.model,args.seed))
+            case "world-challenge":
+                from .worlds import challenge
+                print(challenge(vault,args.address))
+            case "world-replay":
+                from .worlds import replay as world_replay
+                print("Reproduced:",world_replay(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
