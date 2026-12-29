@@ -1,8 +1,8 @@
 # Dedicated biology research engines
 
-Eight executable mathematical laboratories extend the existing plant,
+Nine executable mathematical laboratories extend the existing plant,
 marine-ecosystem and regeneration-inspired models. The registry now
-contains 23 dedicated world models with 46 default Crossref/DataCite
+contains 24 dedicated world models with 48 default Crossref/DataCite
 metadata jobs. The biological branches are deliberately narrow,
 anonymous and dimensionless where applicable. They are not empirical
 cell, gene, protein or organism simulations.
@@ -16,6 +16,7 @@ cell, gene, protein or organism simulations.
 | Systems biology | `biology.abstract-signal-network.v1` | Two-stage recurrence vs geometric convolution |
 | Astrobiology | `biology.incident-energy-budget.v1` | Angular quadrature vs projected-area energy balance |
 | Biodiversity | `biology.diversity-index-accounting.v1` | Exact diversity index vs ordered-pair enumeration |
+| Evolutionary biology | `biology.neutral-symbol-transitions.v1` | Exact anonymous switching recurrence vs binomial parity; no organism mutation or phenotype prediction |
 | Development | `biology.abstract-lineage-tree.v1` | Bounded tree traversal vs geometric series |
 
 Each model freezes four contrasting cases and a deliberately incorrect
@@ -23,7 +24,7 @@ claim at the base case. The Challenger checks an independent reference
 and labels the result `SIMULATION_SUPPORTED`, `FORMALLY_ESTABLISHED`,
 `CONTRADICTED_IN_SCOPE`, or `INCONCLUSIVE`. Exact formal verdicts apply
 only to the specific mathematical model; they do not establish a
-scientific law or biological fact. All eight have bounded inputs,
+scientific law or biological fact. All nine have bounded inputs,
 versioned model contracts, reproducible campaign order and immutable
 trace artifacts in Vault. Arbitrary sequences, organisms, intervention
 parameters and executable generated code are not accepted.
@@ -35,12 +36,12 @@ umask 077
 VAULT="$HOME/.terramind-research"
 PLAN=$(python -m terramind --vault "$VAULT" cycle-plan --rows 2)
 python -m terramind --vault "$VAULT" cycle-run "$PLAN" \
-  --local-limit 23 --online-limit 4
+  --local-limit 24 --online-limit 4
 python -m terramind --vault "$VAULT" cycle-status "$PLAN"
 ```
 
-Resume the same plan in small batches. The 46 online jobs include
-literature and dataset metadata searches for all eight new fields.
+Resume the same plan in small batches. The 48 online jobs include
+literature and dataset metadata searches for all nine new fields.
 An optional `--models` list narrows a cycle to any registered IDs
 from the table. Metadata is not reviewed full text or evidence of a
 finding. Existing version-one queries retain their exact topic strings;

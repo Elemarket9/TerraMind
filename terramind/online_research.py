@@ -62,6 +62,7 @@ TOPICS={
     "ASTROBIOLOGY":"planetary habitability stellar irradiation observations",
     "BIODIVERSITY":"biodiversity occurrence monitoring ecological sampling datasets",
     "DEVELOPMENTAL_BIOLOGY":"developmental lineage tree microscopy observational datasets",
+    "EVOLUTIONARY_BIOLOGY":"neutral population evolution stochastic models observational studies",
 }
 DOI=re.compile(r"10\.[0-9]{4,9}/[^\s\x00-\x1f\x7f]{1,220}",re.I)
 
@@ -293,7 +294,8 @@ def fetch(job,timeout,limit):
     url=job["url"]
     endpoints={"crossref":CROSSREF,"datacite":DATACITE,
                "coops":"https://api.tidesandcurrents.noaa.gov/api/prod/datagetter",
-               "gbif":"https://api.gbif.org/v1/occurrence/search"}
+               "gbif":"https://api.gbif.org/v1/occurrence/search",
+               "koi":"https://exoplanetarchive.ipac.caltech.edu/TAP/sync"}
     require(job.get("provider") in endpoints,"Unapproved online provider")
     allowed,actual=urlsplit(endpoints[job["provider"]]),urlsplit(url)
     require(actual.scheme=="https" and actual.netloc==allowed.netloc and
@@ -302,6 +304,11 @@ def fetch(job,timeout,limit):
     if job["provider"]=="gbif":
         from .biodiversity_records import request_year
         request_year(url)
+    if job["provider"]=="koi":
+        from .planet_catalog import url as koi_url
+        query=parse_qs(actual.query)
+        match=re.search(r"where kepid=([0-9]{1,9}) order by",query.get("query",[""])[0])
+        require(match is not None and url==koi_url(int(match[1])),"Unapproved KOI query")
     context=ssl.create_default_context()
     request=Request(url,headers={"User-Agent":"TerraMind/1.0 (https://github.com/Elemarket9/TerraMind)",
                                  "Accept":"application/json","Accept-Encoding":"identity"})

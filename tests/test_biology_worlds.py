@@ -22,7 +22,7 @@ class BiologyWorldTests(unittest.TestCase):
         self.v=Vault(Path(tmp.name))
 
     def test_all_biology_campaigns_execute_and_replay(self):
-        self.assertEqual(len(bio.ENGINES),8)
+        self.assertEqual(len(bio.ENGINES),9)
         for lab in bio.ENGINES:
             with self.subTest(model=lab.MODEL):
                 campaign=worlds.generate(self.v,lab.MODEL,17,TS)

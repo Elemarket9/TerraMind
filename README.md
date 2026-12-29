@@ -6,6 +6,15 @@ TerraMind is an independent scientific discovery project. Its mission is to lear
 
 > No theory is beyond questioning. No discovery is exempt from verification.
 
+## Experimental public alpha
+
+TerraMind is Apache-2.0 research software. Install the core from this checkout
+with Python 3.10+ using `python -m pip install .`, or start the autonomous
+Linux research service with `docker compose up -d`. See
+[deployment](docs/AUTONOMOUS_SERVICE.md), [release instructions](docs/RELEASE.md)
+and the [changelog](CHANGELOG.md). The alpha can generate and test candidates;
+it does not establish novel discoveries without independent validation.
+
 ## Research principles
 
 - **BARSACK:** Begin with observations rather than textbook conclusions. Preserve provenance, timestamps, calibration, units, missingness, uncertainty, and unusual readings. Raw observations are not automatically accurate.
@@ -64,9 +73,13 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [autonomous research service](docs/AUTONOMOUS_SERVICE.md) begins research at startup, resumes durable plans after restarts, regulates public-source acquisition and pauses at a configurable disk threshold. Deploy with `docker compose up -d --build` or the supplied systemd unit.
+
+The [discovery extensions](docs/DISCOVERY_EXTENSIONS.md) add training-only comparison of biological trait hypotheses and target-specific NASA KOI catalogue screening for previously challenged periodic dimming. The evidence gate never labels an unmatched signal a confirmed new planet.
+
 The [functional empirical biology lab](docs/FUNCTIONAL_BIO_LAB.md) retrieves real plant and wildlife measurements, audits missingness, freezes train/holdout plans, fits exact statistical models, challenges them against a baseline and replays every source and result offline.
 
-The [biology engines](docs/BIOLOGY_ENGINES.md) add eight independently checked cell, genetics, microbiome-composition, biochemistry, systems, astrobiology, biodiversity and development models. All participate in online discovery and local research cycles. A separate GBIF aggregate adapter archives and replays actual indexed biodiversity record counts; it does not infer abundance or medical efficacy.
+The [biology engines](docs/BIOLOGY_ENGINES.md) add nine independently checked cell, genetics, microbiome-composition, biochemistry, systems, astrobiology, biodiversity, development and neutral evolutionary models. All participate in online discovery and local research cycles. A separate GBIF aggregate adapter archives and replays actual indexed biodiversity record counts; it does not infer abundance or medical efficacy.
 
 The [research cycle coordinator](docs/RESEARCH_CYCLE.md) runs independent internet discovery and local Challenger campaigns under one durable plan, with a DOI candidate catalogue and separate evidence lanes. Resume across interruptions and replay both lanes offline.
 

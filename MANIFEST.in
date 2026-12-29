@@ -1,0 +1,8 @@
+include LICENSE README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md Dockerfile compose.yaml
+include requirements-*.txt
+recursive-include docs *.md
+recursive-include deploy *
+recursive-include harvester/src *.cpp *.hpp
+include harvester/Makefile
+recursive-include tests test_*.py
+global-exclude *.pyc __pycache__ .env .pypirc

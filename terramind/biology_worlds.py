@@ -306,5 +306,36 @@ class Development(Lab):
                            w["claim"]["kind"]=="terminal_count_equals_total" and terminal!=total)
 
 
+class NeutralTransitions(Lab):
+    MODEL = "biology.neutral-symbol-transitions.v1"
+    DOMAIN = "EVOLUTIONARY_BIOLOGY"
+    LANE = "FIRST_PRINCIPLES"
+    EVIDENCE_KIND = "EXACT_FORMAL_COMPUTATION_NOT_OBSERVATION"
+    SCOPE = "Exact anonymous two-symbol switching probability; no biological sequence, organism mutation rate, phenotype, selection, fitness or intervention."
+    CLAIMS = ("reference_agreement", "never_changes_symbol")
+    CASES = ({"numerator":1,"denominator":4,"steps":5},
+             {"numerator":0,"denominator":4,"steps":8},
+             {"numerator":1,"denominator":2,"steps":4},
+             {"numerator":1,"denominator":10,"steps":12})
+
+    def parameters(self,p):
+        require(keys(p,"numerator denominator steps") and exact_int(p["denominator"],1,32)
+                and exact_int(p["numerator"],0,p["denominator"]) and exact_int(p["steps"],1,32),
+                "Invalid anonymous symbol process")
+
+    def challenge(self,w):
+        p=w["parameters"];q=Fraction(p["numerator"],p["denominator"]);n=p["steps"]
+        same,changed=Fraction(1),Fraction(0);rows=[]
+        for i in range(1,n+1):
+            same,changed=same*(1-q)+changed*q,changed*(1-q)+same*q
+            rows.append({"step":i,"same":str(same),"changed":str(changed)})
+        # Independent binomial parity calculation (not a sequence model).
+        ref=sum(math.comb(n,k)*q**k*(1-q)**(n-k) for k in range(1,n+1,2))
+        criteria=[("independent_parity",changed==ref,"Exact recurrence equals binomial parity sum."),
+                  ("normalization",same+changed==1 and 0<=changed<=1,"Probability inventory conserved.")]
+        return self.result(criteria,{"changed_probability":str(changed)},rows,w["claim"],
+                           w["claim"]["kind"]=="never_changes_symbol" and changed>0)
+
+
 ENGINES = tuple(cls() for cls in (CellTurnover, Genetics, MicrobialCommunity, Biochemistry,
-                                  SystemsBiology, Astrobiology, Biodiversity, Development))
+                                  SystemsBiology, Astrobiology, Biodiversity, Development, NeutralTransitions))

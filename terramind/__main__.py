@@ -329,6 +329,15 @@ def main(argv=None, *, private=False) -> int:
     run_cycle.add_argument("--byte-limit",type=int,default=2*1024*1024)
     sub.add_parser("cycle-status",help="Retrieve checkpoint and DOI candidate catalogue").add_argument("address")
     sub.add_parser("cycle-replay",help="Replay both lanes without internet").add_argument("address")
+    sub.add_parser("bio-discover",help="Compare competing morphology hypotheses on a frozen split").add_argument("address")
+    sub.add_parser("bio-discovery-replay").add_argument("address")
+    koi=sub.add_parser("planet-catalog",help="Retrieve target-specific NASA KOI catalog snapshot")
+    koi.add_argument("target",type=int)
+    koi.add_argument("--timeout",type=int,default=20)
+    screen=sub.add_parser("planet-screen",help="Compare replayed transit signal with known KOI periods")
+    screen.add_argument("challenge")
+    screen.add_argument("catalog")
+    sub.add_parser("planet-replay").add_argument("address")
     for command in ("bio-fetch","bio-run"):
         bio_cmd=sub.add_parser(command,help="Acquire approved public biological morphology data")
         bio_cmd.add_argument("dataset",choices=("iris","penguins"))
@@ -700,6 +709,18 @@ def main(argv=None, *, private=False) -> int:
             case "plant-replay":
                 from .plant import replay
                 print("Reproduced:",replay(vault,args.address))
+            case "bio-discover" | "bio-discovery-replay":
+                from . import bio_discovery
+                print((bio_discovery.discover if args.command=="bio-discover" else bio_discovery.replay)(vault,args.address))
+            case "planet-catalog":
+                from .planet_catalog import acquire
+                print(acquire(vault,args.target,args.timeout))
+            case "planet-screen":
+                from .planet_catalog import screen
+                print(screen(vault,args.challenge,args.catalog))
+            case "planet-replay":
+                from .planet_catalog import replay
+                print(replay(vault,args.address))
             case "bio-fetch" | "bio-run":
                 from . import bio_lab
                 action=bio_lab.acquire if args.command=="bio-fetch" else bio_lab.run

@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+.terramind-vault
+**/__pycache__
+**/*.pyc
+.venv*
+harvester/build
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
