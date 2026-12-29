@@ -86,3 +86,6 @@ safety warning without independent validation. No predetermined finish dates.
 
 - `dream.earth-energy-world-sweep.v1`: reference energy-balance world and eight declared forcing/feedback/capacity interventions.
 - `challenger.earth-energy-refinement.v1`: analytic relaxation, implicit trapezoid, independent RK4, integrated-flux conservation and scoped reference differences. See [Counterfactual Earth](EARTH_WORLDS.md).
+
+- `dream.polynomial-conjecture-sweep.v1`: typed seeded algebraic conjectures and preserved mutations.
+- `challenger.exact-polynomial-proof.v1`: exact rational counterexamples, independent sparse polynomial normalization and degree-complete grid proof certificates. See [Mathematical Universe](MATH_WORLDS.md).
