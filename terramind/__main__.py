@@ -122,6 +122,11 @@ def main(argv=None, *, private=False) -> int:
         association.add_argument("--"+field,required=True)
     association.add_argument("--minimum",type=int,default=60)
     sub.add_parser("replay-temporal",help="Replay seasonal or association analysis").add_argument("address")
+    ocean=sub.add_parser("ocean-queue",help="Queue bounded NOAA CO-OPS water level observations")
+    ocean.add_argument("station");ocean.add_argument("start");ocean.add_argument("end")
+    ocean.add_argument("--repeat",action="store_true",help="Acquire a fresh revision of the same interval")
+    sub.add_parser("ocean-decode",help="Decode verified source water levels and QC flags").add_argument("address")
+    sub.add_parser("ocean-replay",help="Replay coastal water level observations").add_argument("address")
     sub.add_parser("decode-solar",help="Decode optical sunspot or solar radio observations").add_argument("address")
     sub.add_parser("replay-solar",help="Replay a solar series").add_argument("address")
     sub.add_parser("register-challenge",help="Archive a fixed challenge protocol before evaluation").add_argument("plan",type=Path)
@@ -434,6 +439,16 @@ def main(argv=None, *, private=False) -> int:
             case "replay-analysis":
                 from .anomaly import replay_analysis
                 print("Reproduced:",replay_analysis(vault,args.address))
+            case "ocean-queue":
+                from .queue import AcquisitionQueue
+                from .ocean_observations import request
+                print(AcquisitionQueue(vault).enqueue(request(args.station,args.start,args.end),args.repeat))
+            case "ocean-decode":
+                from .ocean_observations import decode
+                print(decode(vault,args.address))
+            case "ocean-replay":
+                from .ocean_observations import replay
+                print("Reproduced:",replay(vault,args.address))
             case "decode-solar":
                 from .solar import decode_solar
                 print(decode_solar(vault,args.address))

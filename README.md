@@ -64,6 +64,8 @@ The [Virtual Bio Lab specification](docs/BIO_LAB.md) maps a protective, reviewed
 
 ## Cross-domain research
 
+The [universe laboratories](docs/UNIVERSE_WORLDS.md) add conservative ocean mixing, inertial spacetime clocks, finite statistical matter and replayable actual NOAA coastal observations.
+
 The [research portfolio engine](docs/RESEARCH_PORTFOLIOS.md) freezes a multi-laboratory research plan, checkpoints every completed campaign, and replays the scoped results. A new natural-orbit space model compares numerical trajectories with the analytic Kepler solution.
 
 The [Mineral & Materials Lab](docs/MINERAL_MATERIALS_LAB.md) adds a broad geological research reach register, established medical-use context and a virtual protective-material design engine with mass-balance and release checks. No clinical efficacy or material validation is claimed.

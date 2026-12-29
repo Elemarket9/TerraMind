@@ -6,7 +6,8 @@ natural-language requests into generated code, invent missing datasets, or
 declare a domain solved. The default selection covers every currently
 registered world model: exact 2-SAT, counterfactual Earth energy balance,
 rational polynomial conjectures, harmonic physics, virtual plant water
-systems, and normalized two-body space orbits.
+systems, normalized two-body space orbits, abstract mineral materials, ocean
+mixing, inertial spacetime clocks and finite statistical matter.
 
 ## Run a private research portfolio
 

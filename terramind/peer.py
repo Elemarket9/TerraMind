@@ -99,6 +99,7 @@ def manifest_dependencies(m):
         "terramind.lightning.v1":("source_acquisition",),
         "terramind.scene-context.v1":("rasters","lightning"),
         "terramind.daily-series.v1":("source_acquisition",),
+        "terramind.ocean-water-level.v1":("source_acquisition",),
         "terramind.challenge-plan.v1":(),
         "terramind.challenge-report.v1":("plan","inputs"),
         "terramind.kepler.v1":("source_acquisition","mirror_acquisition"),
@@ -393,6 +394,8 @@ def replay_peer(vault,address):
         from .anomaly import replay_analysis as replay
     elif kind in ("terramind.temporal.v1","terramind.association.v1"):
         from .temporal import replay_temporal as replay
+    elif kind=="terramind.ocean-water-level.v1":
+        from .ocean_observations import replay
     elif kind=="terramind.daily-series.v1":
         from .solar import replay_solar as replay
     elif kind=="terramind.challenge-report.v1":
