@@ -26,6 +26,9 @@ from scientific learning methods.
 | Exact calendar-date join, tie-aware Spearman and chronological holdout support | `associate-temporal`, `replay-temporal` |
 | GLM native flash quality, interval and centroid decoding | `decode-glm` |
 | Geostationary forward projection and bounded native-cell context join | `join-scene`, `replay-lightning` |
+| Solar optical and radio daily source quality selection | `decode-solar`, `replay-solar` |
+| Fixed hypothesis protocol, independent source replay and common support | `register-challenge`, `challenge` |
+| Consecutive-day differencing, fixed shifted-date controls, yearly consistency and evidence verdict | `challenge`, `replay-challenge` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
@@ -39,7 +42,7 @@ accuracy, new scientific law or distributed training is claimed.
 - **GENESIS**: contrastive/self-supervised representation learning, clustering,
   lagged dependency and spectral analysis, sparse symbolic regression,
   graph-based hypothesis candidate generation, multiple-comparison controls,
-  independent challenger replication and causal alternatives.
+  independent external replication, multiplicity correction and causal alternatives.
 - **ORACLE**: persistence and climatology baselines, probabilistic forecasts,
   calibration, uncertainty intervals, proper scoring rules and lead-time
   evaluation on held-out dates and regions.

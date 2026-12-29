@@ -184,3 +184,42 @@ certify GLM cloud-height/parallax or exact per-pixel scan timing.
 
 Scene-context address:
 `3c6b0cf27accfaff666bab01f1fe215455d6a8455fceebcfc03ee1ec0c5b3c42`.
+
+## CHALLENGER: solar astronomy and internal Earth evidence (2026-12-29)
+
+Actual native Harvester acquisitions (no simulated observation files):
+- WDC-SILSO daily total sunspot V2 from Royal Observatory of Belgium,
+  Brussels, DOI 10.24414/qnza-ac80; CC BY-NC 4.0 noncommercial research.
+  2,899,590 source bytes; 76,305 daily rows, 72,905 eligible and
+  3,400 provisional or unavailable/invalid.
+  Acquisition `f132fef5d7cd72e6cbd4421de44b245d1fc71412d951b0c01a465ee8546183b3`,
+  series `dc0532938cfed1cfc7de7aece957022218bf1d5880460215a6b96b6c72e6c889`.
+- Natural Resources Canada / DRAO solar flux archive, 2,207,387 source bytes.
+  8,071 nominal 20:00 UTC reporting dates, 8,055 usable and 16 ambiguous
+  duplicate-timestamp dates excluded. Acquisition
+  `73ae78a1e9e074dd4357fb5d27d9ed013e65b4c0fd36a46bd621515d2963ba3d`,
+  series `5fad88c66e2b83721ea896d9e830dea9951d313fa5d5ead025100259af2ddbd4`.
+  Provider data terms remain distinct from source-code licensing.
+
+Solar plan `f06c57c7f7fc65641e435838c1ffe0dfce6e0dfa337e4ec2787baeed4e8c4234`
+with fixed dates [2005,2018), [2018,2026) and shifts −180, −90, +90, +180 days.
+Native source files and derived series replayed before scoring. 4,286 shared
+earlier dates (97.7% interior support); 2,408 later dates (94.0%). Rank
+correlation of levels: 0.9330 / 0.9505; consecutive-day changes: 0.3665 /
+0.4097. The strongest absolute level-shift controls were 0.7416 / 0.8456;
+the level margins were 0.1915 / 0.1049. All 13 earlier and 8 holdout qualifying
+annual blocks retained positive signs for both scores. Verdict:
+`survives_registered_checks`, report
+`86bc4faa9bfe97488f8193eda3909092d144ea24b46e4aaff00c77e0d3c412e4`.
+This validates mechanics against a known association, not a novel solar law.
+
+Earth self-challenge: the earlier exploratory Tokyo/Reykjavik negative
+temperature residual association was re-evaluated with shifted controls,
+first differences, and year stability. Only 5,137 of 6,944 earlier interior
+days and 78 of 1,831 holdout days had common control support; earlier level
+rho = −0.0417 and difference rho = +0.0109. The earlier effect and controls
+failed the declared criteria; the holdout did not have enough support.
+Verdict `insufficient_evidence`, report
+`1fee985a5238899ff98aa451ce71d8e3097988a410e9671ce3befa8d54598be7`.
+Both exact report addresses reproduced, including independent source replay.
+No global weather explanation or hazard prediction is established.
