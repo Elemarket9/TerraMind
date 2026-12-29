@@ -32,6 +32,8 @@ from scientific learning methods.
 | Native Kepler FITS source integrity and quality-aware photometry | `decode-kepler` |
 | Coarse-to-fine box least squares with distinct peak search | `discover-dimming`, `replay-dimming` |
 | Frozen ephemeris holdout, local robust depth, phase controls, coverage and odd/even check | `challenge-dimming` |
+| Lomb–Scargle frequency proposals, harmonic regression and bounded model grammar | `dream-propose`, `replay-dream` |
+| Chronological model selection, prefix-only nuisance calibration and frozen-model counterevidence | `dream-challenge`, `replay-dream-challenge` |
 
 These have automated regression evidence; live NOAA and live metadata-catalog
 evidence is summarized in PHASE1_VALIDATION.md. Live NOAA ABI radiance decoding and exploratory spatial-temporal analysis are also verified. No trained satellite model, forecast
