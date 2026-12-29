@@ -1,0 +1,81 @@
+name: Publish audited TerraMind alpha
+
+on:
+  workflow_dispatch:
+    inputs:
+      registry:
+        description: Registry to publish to
+        required: true
+        type: choice
+        options:
+          - pypi
+          - dockerhub
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terramind-alpha-publish-${{ inputs.registry }}
+  cancel-in-progress: false
+
+jobs:
+  pypi:
+    if: inputs.registry == 'pypi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download and verify the published release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          gh release download v0.2.0a1 --repo Elemarket9/TerraMind --dir dist --pattern 'terramind_research-0.2.0a1-py3-none-any.whl' --pattern 'terramind_research-0.2.0a1.tar.gz'
+          cd dist
+          printf '%s\n' \
+            '5d95b3bff5f060daf30c30d319927e1aa733670f83e6f868a90fbb0f2d977f40  terramind_research-0.2.0a1-py3-none-any.whl' \
+            '1b0c12b67106014fe5d0d61c5b21fe5974054187251a2bb3f1e15c15bff5f51f  terramind_research-0.2.0a1.tar.gz' \
+            | sha256sum --check --strict
+      - name: Publish verified artifacts using PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          attestations: false
+
+  dockerhub:
+    if: inputs.registry == 'dockerhub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dockerhub
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the audited GitHub release
+        uses: actions/checkout@v4
+        with:
+          ref: 5592b10cea2b2c92cd6ca40160865b2dd1c3133e
+          persist-credentials: false
+      - name: Build and smoke-test before registry authentication
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "5592b10cea2b2c92cd6ca40160865b2dd1c3133e"
+          docker build --pull --tag terramind-release:0.2.0a1 .
+          docker run --rm --network none terramind-release:0.2.0a1 --help
+          docker run --rm --network none terramind-release:0.2.0a1 --status
+          test "$(docker image inspect --format '{{.Config.User}}' terramind-release:0.2.0a1)" = "10001:10001"
+          docker run --rm --network none --entrypoint python terramind-release:0.2.0a1 -m terramind world-capabilities
+      - name: Publish versioned image
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$DOCKERHUB_USERNAME" =~ ^[a-z0-9][a-z0-9_-]+$ ]]
+          test -n "$DOCKERHUB_TOKEN"
+          image="docker.io/$DOCKERHUB_USERNAME/terramind-research:0.2.0a1"
+          trap 'docker logout docker.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin docker.io
+          docker tag terramind-release:0.2.0a1 "$image"
+          docker push "$image"
+          docker manifest inspect "$image" >/dev/null
