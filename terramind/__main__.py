@@ -126,7 +126,7 @@ def main(argv=None, *, private=False) -> int:
     ocean.add_argument("station");ocean.add_argument("start");ocean.add_argument("end")
     ocean.add_argument("--repeat",action="store_true",help="Acquire a fresh revision of the same interval")
     sub.add_parser("ocean-decode",help="Decode verified source water levels and QC flags").add_argument("address")
-    sub.add_parser("ocean-replay",help="Replay coastal water level observations").add_argument("address")
+    sub.add_parser("ocean-replay",help="Replay coastal water level or ocean surface temperature evidence").add_argument("address")
     sub.add_parser("decode-solar",help="Decode optical sunspot or solar radio observations").add_argument("address")
     sub.add_parser("replay-solar",help="Replay a solar series").add_argument("address")
     sub.add_parser("register-challenge",help="Archive a fixed challenge protocol before evaluation").add_argument("plan",type=Path)
@@ -292,6 +292,7 @@ def main(argv=None, *, private=False) -> int:
     plant.add_argument("--seed",type=int,default=0)
     for command in ("plant-screen","plant-confirm","plant-replay"):
         sub.add_parser(command).add_argument("address")
+    sub.add_parser("ocean-summarize",help="Archive independently verified ocean surface temperature summary").add_argument("address")
     sub.add_parser("mineral-atlas",help="List mineral research reach and sourced established medicine context")
     sub.add_parser("world-capabilities",help="List registered counterfactual world laboratories")
     portfolio=sub.add_parser("research-plan",help="Freeze a cross-domain DREAM research portfolio")
@@ -447,7 +448,13 @@ def main(argv=None, *, private=False) -> int:
                 from .ocean_observations import decode
                 print(decode(vault,args.address))
             case "ocean-replay":
-                from .ocean_observations import replay
+                schema = vault.manifest(args.address)["schema"]
+                if schema == "terramind.ocean-water-level.v1":
+                    from .ocean_observations import replay
+                elif schema == "terramind.ocean-sst-summary.v1":
+                    from .ocean import replay
+                else:
+                    raise ValueError("Expected ocean observation evidence")
                 print("Reproduced:",replay(vault,args.address))
             case "decode-solar":
                 from .solar import decode_solar
@@ -661,6 +668,9 @@ def main(argv=None, *, private=False) -> int:
             case "research-replay":
                 from .research_portfolio import replay
                 print("Reproduced:",replay(vault,args.address))
+            case "ocean-summarize":
+                from .ocean import summarize
+                print(summarize(vault,args.address))
             case "mineral-atlas":
                 from .minerals import atlas
                 print(json.dumps(atlas(),indent=2))

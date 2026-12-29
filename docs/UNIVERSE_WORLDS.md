@@ -70,9 +70,15 @@ decoder replay reproduced the same manifest. No original observation bytes
 or private Vault contents are committed to the repository. The result is a
 successful data pipeline validation, not a new law of the ocean.
 
+## Dedicated engine extensions
+
+The [dedicated universe engines](DEDICATED_UNIVERSE_ENGINES.md) add scoped
+Schwarzschild geometry, two-state quantum motion, flat cosmic expansion and
+abstract marine resource cycling. Comprehensive coverage remains future work.
+
 ## Open research reach
 
-These are candidate future modules, not implemented capabilities:
+These are candidate future extensions beyond the scoped implementations:
 
 - Marine circulation, vertical profiles, bathymetry, waves, sea ice, coastal
   flooding, deep-ocean geochemistry and ecosystem dynamics, with independent

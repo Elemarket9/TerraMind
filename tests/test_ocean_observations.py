@@ -1,4 +1,7 @@
 """Source-shaped fixtures test decoder behavior, not marine discoveries."""
+from contextlib import redirect_stdout
+from io import StringIO
+from terramind.__main__ import main
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -44,6 +47,9 @@ class OceanObservationsTests(unittest.TestCase):
         self.assertIn("preliminary",rows[2]["quality_reasons"])
         self.assertEqual(manifest_dependencies(m),[source])
         self.assertEqual(replay_peer(self.v,ref),ref)
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(main(["--vault",str(self.v.root),"ocean-replay",ref]),0)
+        self.assertIn(ref,output.getvalue())
 
     def test_duplicate_timestamp_wrong_station_and_query_rejected(self):
         for alter in (lambda p:p["data"].append(p["data"][0]),

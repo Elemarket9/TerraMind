@@ -7,7 +7,9 @@ declare a domain solved. The default selection covers every currently
 registered world model: exact 2-SAT, counterfactual Earth energy balance,
 rational polynomial conjectures, harmonic physics, virtual plant water
 systems, normalized two-body space orbits, abstract mineral materials, ocean
-mixing, inertial spacetime clocks and finite statistical matter.
+mixing, inertial spacetime clocks, finite statistical matter, regeneration-inspired
+repair, exterior relativistic geometry, quantum evolution, flat cosmological
+expansion and abstract marine resource cycling.
 
 ## Run a private research portfolio
 
