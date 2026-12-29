@@ -235,6 +235,26 @@ def main(argv=None) -> int:
     confirm.add_argument("--minimum-gain",type=float,default=.05)
     confirm.add_argument("--minimum-coverage",type=float,default=.5)
     sub.add_parser("replay-cold-confirm",help="Replay later confirmation").add_argument("address")
+    keygen=sub.add_parser("peer-keygen",help="Generate an independent local Ed25519 node identity")
+    keygen.add_argument("key",type=Path)
+    export=sub.add_parser("peer-export",help="Sign explicitly selected research evidence for sharing")
+    export.add_argument("output",type=Path);export.add_argument("roots",nargs="+")
+    export.add_argument("--key",required=True,type=Path)
+    export.add_argument("--acknowledge-rights",action="store_true")
+    export.add_argument("--noncommercial",action="store_true")
+    export.add_argument("--max-bytes",type=int,default=512*1024*1024)
+    imp=sub.add_parser("peer-import",help="Verify and import a pinned-peer signed bundle")
+    imp.add_argument("bundle",type=Path);imp.add_argument("--trusted",required=True)
+    imp.add_argument("--allow-noncommercial",action="store_true")
+    imp.add_argument("--max-bytes",type=int,default=512*1024*1024)
+    pf=sub.add_parser("peer-fetch",help="Pull a signed evidence bundle from an explicit peer")
+    pf.add_argument("url");pf.add_argument("--trusted",required=True)
+    pf.add_argument("--allow-noncommercial",action="store_true")
+    pf.add_argument("--max-bytes",type=int,default=512*1024*1024)
+    ps=sub.add_parser("peer-serve",help="Serve one explicitly selected signed evidence bundle")
+    ps.add_argument("bundle",type=Path);ps.add_argument("--host",default="127.0.0.1")
+    ps.add_argument("--port",type=int,default=8765);ps.add_argument("--certificate",type=Path);ps.add_argument("--tls-key",type=Path)
+    sub.add_parser("peer-replay",help="Explicit independent offline research replay").add_argument("address")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -464,6 +484,24 @@ def main(argv=None) -> int:
             case "replay-cold-confirm":
                 from .wild_dream import replay_confirm
                 print("Reproduced:",replay_confirm(vault,args.address))
+            case "peer-keygen":
+                from .peer import keygen
+                print(json.dumps(keygen(args.key),indent=2))
+            case "peer-export":
+                from .peer import export_bundle
+                print(json.dumps(export_bundle(vault,args.roots,args.key,args.output,args.max_bytes,args.acknowledge_rights,args.noncommercial),indent=2))
+            case "peer-import":
+                from .peer import import_bundle
+                print(json.dumps(import_bundle(vault,args.bundle,args.trusted,args.max_bytes,args.allow_noncommercial),indent=2))
+            case "peer-fetch":
+                from .peer import fetch_bundle
+                print(json.dumps(fetch_bundle(vault,args.url,args.trusted,args.max_bytes,args.allow_noncommercial),indent=2))
+            case "peer-serve":
+                from .peer import serve
+                serve(args.bundle,args.host,args.port,args.certificate,args.tls_key)
+            case "peer-replay":
+                from .peer import replay_peer
+                print("Reproduced:",replay_peer(vault,args.address))
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)

@@ -448,3 +448,26 @@ Confirmation `d217bb9c71462cfee4ac34b8db3a2443461b7129c70979186cef532b56cf1a8f`.
 Verdict `no_confirmed_candidate`. Zero survivors is a valid result and
 does not contradict the separate published ~44-day hypothesis outside
 the bounded period search. No new physical explanation is established.
+
+## Distributed evidence exchange — two isolated node Vaults (2026-12-29)
+
+Independent Ed25519 identities, explicitly signed and selected Reykjavik
+GHCN daily seasonal-temporal analysis, real local direct HTTP loopback
+pull into a fresh second Vault. The sender and receiver identities
+differed; no signing key or active-model registry was exported.
+Root `283066c55af09833db86499ec5e2d425badacd24c88ef4b4326a927d93759e53`,
+signed bundle `c334f4a05980bf2d2316cec6ea9374c2c9d5537dcefcc3be59d09eee8acf3542`,
+receipt blob
+`eb1497ee1d407d2b517009ddb2dc7244d14512299d68592f52f5fd0ee4c781a9`.
+11 members and 75,070,881 payload bytes (actual archived NOAA inputs and
+derived evidence, no raw content committed). After shutting the sending
+server down, receiver replayed the root to precisely its identical address.
+The source terms acknowledgement in this local test is not public
+redistribution authorization.
+
+Controlled tests reject wrong trust pins, invalid signatures, modified
+objects, injected extra members, path traversal, private source URL
+credentials, missing noncommercial acknowledgement, and unsecured
+network-facing serving. Duplicate valid imports preserve the same
+receipt and immutable content. Local transport is verified;
+WAN/TLS deployment and independent-node consensus are not yet certified.
