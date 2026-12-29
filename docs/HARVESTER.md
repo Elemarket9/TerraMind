@@ -4,7 +4,7 @@ This is an incremental integration of the founder-supplied Harvester v0.2 design
 It keeps the existing Python Vault and NOAA parser rather than creating a second
 storage contract. The source SHA-256 helper is reused; the initial transport and
 publication path is deliberately narrow and fail-closed. It is **not** the full
-v0.2 catalog/SQLite/SDR engine, and Phase 1 is not complete.
+v0.2 catalog/SDR engine, and Phase 1 is not complete.
 
 ## Build
 
@@ -77,9 +77,8 @@ automate account-authenticated downloads or follow redirects.
   optional expected provider checksum and revalidation before deduplication.
   A crash between object and manifest publication can leave an unreferenced
   intact object, never an accepted incomplete object. On restart only abandoned
-  native staging parts are removed. Interrupted downloads restart from zero;
-  byte-range resume is deliberately not enabled without verified version and
-  Content-Range validation.
+  transient staging parts are removed. Durable queued acquisitions preserve
+  separately verified partial prefixes; ordinary direct batches restart from zero.
 - Existing paths: `objects/<sha256[:2]>/<sha256[2:]>` and
   `manifests/<sha256[:2]>/<sha256[2:]>`. Acquisition manifests have
   `terramind.acquisition.v1` schema; transform snapshots retain
@@ -91,11 +90,56 @@ automate account-authenticated downloads or follow redirects.
 - No data files, generated signals, secrets, local Vaults or provider credentials
   are committed to the repository. Real data rights must be checked independently.
 
+## Durable acquisition queue and verified range resume
+
+The Python standard-library SQLite scheduler is an orchestration layer only:
+the C++ executable performs all payload transfer, prefix checkpointing, hashing,
+quota enforcement and publication. One durable job runs at a time in this first
+queue release; independent direct HTTPS batches still use native multi-transfer
+concurrency. Use the same local Vault across restarts.
+
+```sh
+python3 -m terramind queue-add https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt   --provider NOAA-GHCN-Daily --version unknown --format ghcn-native-text   --rights source-terms-review-required --level provider-native-dataset-file
+python3 -m terramind queue-status
+python3 -m terramind queue-run --quota-bytes 1073741824 --limit 100
+python3 -m terramind queue-retry JOB_ID
+python3 -m terramind queue-run
+```
+
+- Jobs and their request checksums persist in the local Vault database using
+  SQLite WAL and FULL synchronous transactions. Duplicate enqueue returns the
+  same job ID unless `--repeat` explicitly requests a new acquisition.
+  A verified, committed acquisition is reconciled after a crash between native
+  publication and scheduler commit. The lock is inherited by the native child,
+  preventing racing workers even if the original scheduler process dies.
+- A resumable acquisition checkpoint binds an immutable request fingerprint,
+  strong ETag, complete declared length, durable prefix size and prefix SHA-256.
+  Checkpoints are atomically replaced and synced roughly every MiB; the final
+  complete payload is rehashed from disk. After an interruption, uncommitted
+  tail bytes are truncated and the saved prefix is verified. Invalid prefixes
+  restart from zero rather than being silently trusted.
+- Resume sends Range and If-Range only with a strong validated ETag and known
+  complete length. HTTP 206 must match the saved ETag, exact Content-Range and
+  remaining Content-Length. If a server returns a full 200 instead or indicates
+  416, the partial is discarded and a fresh full request is attempted once.
+  Weak/missing validators, unknown-length responses and unverified checkpoints
+  never cause partial concatenation. A provider-supplied expected SHA-256 is
+  checked when supplied.
+- Interrupted RUNNING jobs recover on the next `queue-run`. A normal network
+  failure or rate limit becomes FAILED and requires explicit `queue-retry`
+  after respecting the provider's limits. There is no unattended retry storm.
+  Queue status is readable during work.
+- The scheduler does not claim provider authenticity from hashes: TLS, provider
+  metadata and version validators are evidence with the usual trust boundary.
+  Queue DB and checkpoints are local operational state, not public observations.
+  Quotas are native acquisition logical-file-byte limits; queue management and
+  subsequent decoded output can grow separately.
+
 ## Next evidence-gated work
 
-Durable job queue, verified byte-range restart with per-source validators and
-strict Content-Range, source-specific authenticated catalog adapters with
-rate limits and paging, richer structured spatial/time provenance, precise
+Parallel durable scheduling with per-source rate limits, source-specific
+authenticated catalog adapters with paging, richer structured spatial/time
+provenance, precise
 sensor metadata, native Windows support, and independent replication.
 Do not enable synthetic SDR capture in the real observation pipeline.
 Optional hardware input requires lawful scientific capture, explicit hardware

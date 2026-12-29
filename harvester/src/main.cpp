@@ -105,7 +105,7 @@ struct Options {
     fs::path root = ".terramind-vault";
     U64 quota = 10ull * 1024 * 1024 * 1024, max_bytes = 128ull * 1024 * 1024;
     int parallel = 4;
-    std::string provider, version, format, rights, level, expected, ca;
+    std::string provider, version, format, rights, level, expected, ca, resume_id;
     std::vector<std::pair<bool, std::string>> inputs;
 };
 
@@ -133,7 +133,7 @@ static void check_url(const std::string& value) {
 }
 
 class Vault {
-    fs::path root_, stage_;
+    fs::path root_, stage_, resume_;
     std::unique_ptr<Fd> lock_;
     U64 quota_, used_ = 0;
     void account(U64 n) {
@@ -141,13 +141,14 @@ class Vault {
         used_ += n;
     }
 public:
-    explicit Vault(const Options& cfg) : root_(fs::absolute(cfg.root)), stage_(root_/"harvester-staging"), quota_(cfg.quota) {
+    explicit Vault(const Options& cfg) : root_(fs::absolute(cfg.root)), stage_(root_/"harvester-staging"), resume_(root_/"harvester-resume"), quota_(cfg.quota) {
         make_dir(root_);
         lock_ = std::make_unique<Fd>(::open((root_/".writer.lock").c_str(),
                             O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600));
         if (flock(lock_->get(), LOCK_EX | LOCK_NB) != 0) throw std::runtime_error("Vault already has a writer");
         make_dir(stage_);
-        // An interrupted transfer is discarded, not appended to an unverified source version.
+        make_dir(resume_);
+        // Discard transient staging only. Verified resumable checkpoints live elsewhere.
         for (const auto& entry : fs::directory_iterator(stage_)) {
             if (!entry.is_regular_file() || entry.is_symlink() ||
                 !entry.path().filename().string().starts_with("part-"))
@@ -164,6 +165,56 @@ public:
     fs::path temporary() const { return stage_/("part-"+random_id()); }
     void reserve(U64 n) { account(n); }
     void release(U64 n) { used_ -= n; }
+    fs::path resume_path(const std::string& id, const std::string& suffix) const {
+        return resume_/(id+suffix);
+    }
+    void remove_counted(const fs::path& path) {
+        if (!fs::exists(path)) return;
+        if (!fs::is_regular_file(path) || fs::is_symlink(path))
+            throw std::runtime_error("Invalid native checkpoint file");
+        auto size = fs::file_size(path);
+        if (!fs::remove(path)) throw std::runtime_error("Checkpoint cleanup failed");
+        release(size);
+        sync_dir(path.parent_path());
+    }
+    void truncate_counted(const fs::path& path, U64 size) {
+        auto previous = fs::file_size(path);
+        if (size > previous || fs::hard_link_count(path) != 1)
+            throw std::runtime_error("Unsafe checkpoint truncation");
+        if (::chmod(path.c_str(), 0600) != 0) throw sys_error("chmod partial");
+        fs::resize_file(path, size);
+        release(previous-size);
+    }
+    // Atomic replacement of a small durable checkpoint, with both versions charged to quota.
+    void replace_checkpoint(const fs::path& target, const std::string& payload) {
+        const auto temp = temporary();
+        const auto old = fs::exists(target) ? fs::file_size(target) : 0;
+        reserve(payload.size());
+        bool renamed = false;
+        try {
+            Fd fd(::open(temp.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));
+            size_t pos=0;
+            while(pos<payload.size()) {
+                auto n=::write(fd.get(),payload.data()+pos,payload.size()-pos);
+                if(n<0 && errno==EINTR) continue;
+                if(n<=0) throw sys_error("Write checkpoint");
+                pos+=size_t(n);
+            }
+            fd.sync();
+            fs::rename(temp,target);
+            renamed = true;
+            release(old);
+            sync_dir(target.parent_path());
+            sync_dir(temp.parent_path());
+        } catch (...) {
+            if (!renamed) {
+                std::error_code ec;
+                fs::remove(temp,ec);
+                if (!ec) release(payload.size());
+            }
+            throw;
+        }
+    }
 
     std::string publish(const fs::path& temp, const std::string& kind, const std::string& digest, U64 size) {
         auto base = root_/kind;
@@ -183,7 +234,7 @@ public:
         // A crash between link and staging cleanup leaves only a complete object.
         fs::remove(temp);
         if (duplicate) release(size);
-        sync_dir(stage_);
+        sync_dir(temp.parent_path());
         return digest;
     }
 };
@@ -193,17 +244,38 @@ class Stage {
     fs::path path_;
     Fd fd_;
     U64 bytes_ = 0;
-    bool published_ = false;
+    bool published_ = false, keep_ = false;
+    std::unique_ptr<Sha256Hasher> prefix_hash_;
 public:
-    explicit Stage(Vault& vault) : vault_(vault), path_(vault.temporary()),
-        fd_(::open(path_.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600)) {}
+    explicit Stage(Vault& vault, const fs::path& persistent_path = {}, U64 initial = 0)
+        : vault_(vault), path_(persistent_path.empty() ? vault.temporary() : persistent_path),
+          fd_(::open(path_.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC |
+                    (initial ? O_APPEND : O_CREAT | O_EXCL), 0600)), bytes_(initial), keep_(initial != 0) {
+        if (!persistent_path.empty()) {
+            prefix_hash_ = std::make_unique<Sha256Hasher>();
+            if (initial) {
+                std::ifstream in(path_,std::ios::binary);
+                std::array<char,65536> buf{};
+                U64 read=0;
+                while (in.read(buf.data(),buf.size()) || in.gcount()) {
+                    read+=U64(in.gcount()); prefix_hash_->update(buf.data(),size_t(in.gcount()));
+                }
+                if (!in.eof() || in.bad() || read!=initial) throw std::runtime_error("Partial read mismatch");
+            }
+        }
+    }
     ~Stage() {
-        if (!published_) {
+        if (!published_ && !keep_) {
             std::error_code ec;
             if (fs::remove(path_, ec)) vault_.release(bytes_);
         }
     }
     U64 size() const { return bytes_; }
+    void preserve(bool value) { keep_ = value; }
+    std::string checkpoint_digest() const {
+        fd_.sync();
+        return prefix_hash_->snapshot_hex();
+    }
     void append(const char* data, size_t n, U64 max) {
         if (n > max - bytes_) throw std::runtime_error("Acquisition byte limit exceeded");
         vault_.reserve(n);
@@ -213,6 +285,7 @@ public:
             const auto result = ::write(fd_.get(), data, n);
             if (result < 0 && errno == EINTR) continue;
             if (result <= 0) throw sys_error("Write");
+            if(prefix_hash_) prefix_hash_->update(data,size_t(result));
             data += result; n -= static_cast<size_t>(result);
         }
     }
@@ -232,19 +305,90 @@ public:
     }
 };
 
+// HTTP strong ETag only; weak validators and unbounded or missing lengths restart from zero.
+static bool strong_etag(const std::string& etag) {
+    return etag.size() >= 2 && etag.front()=='"' && etag.back()=='"' &&
+        std::all_of(etag.begin()+1,etag.end()-1,[](unsigned char c){ return c>=0x21 && c<=0x7e && c!='"'; });
+}
+
+struct ResumeCheckpoint {
+    std::string spec, etag, digest, started;
+    U64 total=0, offset=0;
+};
+
+static std::string request_identity(const Options& cfg, const std::string& source) {
+    std::string value;
+    for(const auto& s:{source,cfg.provider,cfg.version,cfg.format,cfg.rights,cfg.level,cfg.expected,std::to_string(cfg.max_bytes)}) {
+        value+=std::to_string(s.size())+":"+s;
+    }
+    return Sha256Hasher::hash_bytes(value.data(),value.size());
+}
+
+static void discard_resume(Vault& vault,const std::string& id) {
+    vault.remove_counted(vault.resume_path(id,".meta"));
+    vault.remove_counted(vault.resume_path(id,".part"));
+}
+
+static ResumeCheckpoint load_resume(Vault& vault,const Options& cfg,const std::string& source) {
+    const auto meta=vault.resume_path(cfg.resume_id,".meta"), part=vault.resume_path(cfg.resume_id,".part");
+    ResumeCheckpoint r;
+    const auto expected=request_identity(cfg,source);
+    if(fs::exists(meta) && fs::exists(part) && fs::file_size(meta)<=8192) {
+        std::ifstream in(meta);
+        std::string total,offset,extra;
+        if(std::getline(in,r.spec)&&std::getline(in,r.etag)&&std::getline(in,total)&&
+           std::getline(in,offset)&&std::getline(in,r.digest)&&std::getline(in,r.started)&&!std::getline(in,extra)) {
+            if(r.spec!=expected) throw std::runtime_error("Resume ID belongs to a different request");
+            try {
+                r.total=positive(total);r.offset=positive(offset);
+                if(strong_etag(r.etag)&&r.offset<r.total&&r.total<=cfg.max_bytes&&
+                   terramind::is_valid_sha256_hex(r.digest)&&r.started.size()==20&&
+                   fs::hard_link_count(part)==1&&fs::file_size(part)>=r.offset) {
+                    vault.truncate_counted(part,r.offset);
+                    if(Sha256Hasher::hash_file(part)==r.digest) return r;
+                }
+            } catch(const std::exception&) {
+                // A corrupted checkpoint is never trusted; restart the acquisition.
+            }
+        }
+    }
+    discard_resume(vault,cfg.resume_id);
+    return ResumeCheckpoint{expected,"","",utc_now(),0,0};
+}
+
 struct Transfer {
     const Options& cfg;
     Vault& vault;
-    std::string source, origin, started, id, error, etag, last_modified, content_type;
+    std::string source, origin, started, id, error, etag, last_modified, content_type, content_range;
+    U64 content_length=0, resumed_from=0;
+    bool validated=false, retry_full=false, invalid_resume=false;
+    ResumeCheckpoint* checkpoint=nullptr;
     Stage raw;
     CURL* easy = nullptr;
-    Transfer(const Options& cfg_, Vault& vault_, std::string source_, std::string origin_)
+    curl_slist* request_headers=nullptr;
+    std::string range;
+    Transfer(const Options& cfg_, Vault& vault_, std::string source_, std::string origin_, ResumeCheckpoint* cp=nullptr)
         : cfg(cfg_), vault(vault_), source(std::move(source_)), origin(std::move(origin_)),
-          started(utc_now()), id(random_id()), raw(vault) {}
-    ~Transfer() { if (easy) curl_easy_cleanup(easy); }
+          started(cp?cp->started:utc_now()), id(cp?cfg.resume_id:random_id()),
+          resumed_from(cp?cp->offset:0), checkpoint(cp),
+          raw(vault,cp?vault.resume_path(cfg.resume_id,".part"):fs::path{},resumed_from) {}
+    ~Transfer() { if (easy) curl_easy_cleanup(easy); if(request_headers) curl_slist_free_all(request_headers); }
+
+    void save_checkpoint(bool force=false) {
+        if(!checkpoint || !validated || !strong_etag(checkpoint->etag) ||
+           !checkpoint->total || raw.size()>=checkpoint->total || raw.size()<=checkpoint->offset ||
+           (!force && raw.size()-checkpoint->offset<1024*1024)) return;
+        auto digest=raw.checkpoint_digest();
+        std::string payload=checkpoint->spec+"\n"+checkpoint->etag+"\n"+std::to_string(checkpoint->total)+"\n"+
+            std::to_string(raw.size())+"\n"+digest+"\n"+started+"\n";
+        vault.replace_checkpoint(vault.resume_path(cfg.resume_id,".meta"),payload);
+        checkpoint->offset=raw.size(); checkpoint->digest=digest; raw.preserve(true);
+    }
 
     std::string finish() {
         if (!raw.size()) throw std::runtime_error("Empty acquisition rejected");
+        if(checkpoint && checkpoint->total && raw.size()!=checkpoint->total)
+            throw std::runtime_error("Final resumed byte count mismatch");
         auto digest = raw.seal(cfg.expected);
         // A separate content-addressed manifest for every acquisition, including deduplicated bytes.
         std::map<std::string, std::string> fields{
@@ -258,6 +402,7 @@ struct Transfer {
             {"provider", quote(cfg.provider)}, {"rights", quote(cfg.rights)},
             {"schema", quote("terramind.acquisition.v1")}, {"sha256", quote(digest)},
             {"source_uri", quote(source)}, {"started_at", quote(started)}};
+        if(checkpoint) fields["resumed_from_bytes"]=std::to_string(resumed_from);
         std::string json = "{";
         for (auto& [key, value] : fields) {
             if (json.size() > 1) json += ',';
@@ -279,8 +424,27 @@ static size_t body(char* ptr, size_t size, size_t n, void* data) noexcept {
     try {
         long status = 0;
         curl_easy_getinfo(t.easy, CURLINFO_RESPONSE_CODE, &status);
-        if (status != 200) { t.error = "Only complete HTTP 200 responses accepted"; return 0; }
-        t.raw.append(ptr, bytes, t.cfg.max_bytes);
+        if(!t.validated) {
+            if(t.resumed_from) {
+                if(status==200) { t.retry_full=true; t.error="Server declined range; restart from zero"; return 0; }
+                auto& cp=*t.checkpoint;
+                const auto expected="bytes "+std::to_string(t.resumed_from)+"-"+std::to_string(cp.total-1)+"/"+std::to_string(cp.total);
+                if(status!=206 || t.etag!=cp.etag || t.content_range!=expected ||
+                   t.content_length!=cp.total-t.resumed_from) {
+                    if(status==206 || status==416) t.invalid_resume=true;
+                    t.error="Verified Content-Range, strong ETag and length required"; return 0;
+                }
+            } else {
+                if(status!=200 || !t.content_range.empty()) { t.error="Only complete HTTP 200 responses accepted"; return 0; }
+                if(t.checkpoint && t.content_length>0 && t.content_length<=t.cfg.max_bytes && strong_etag(t.etag)) {
+                    t.checkpoint->total=t.content_length; t.checkpoint->etag=t.etag;
+                }
+            }
+            t.validated=true;
+        }
+        const auto max=t.checkpoint && t.checkpoint->total ? t.checkpoint->total : t.cfg.max_bytes;
+        t.raw.append(ptr, bytes, max);
+        t.save_checkpoint();
         return bytes;
     } catch (const std::exception& e) { t.error = e.what(); return 0; }
     catch (...) { return 0; }
@@ -294,6 +458,7 @@ static size_t header(char* ptr, size_t size, size_t n, void* data) noexcept {
         std::string s(ptr, bytes);
         if (s.starts_with("HTTP/")) {
             t.etag.clear(); t.last_modified.clear(); t.content_type.clear();
+            t.content_range.clear(); t.content_length=0;
         }
         auto colon = s.find(':');
         if (colon != std::string::npos) {
@@ -304,13 +469,23 @@ static size_t header(char* ptr, size_t size, size_t n, void* data) noexcept {
             auto last = value.find_last_not_of(" \t\r\n");
             value = first == std::string::npos ? "" : value.substr(first,last-first+1);
             if (value.size() > 2048) { t.error = "Oversized metadata header"; return 0; }
-            if (key == "etag") t.etag = value;
+            if (key == "etag") {
+                if(!t.etag.empty() && t.etag!=value) throw std::runtime_error("Conflicting ETag");
+                t.etag = value;
+            }
             else if (key == "last-modified") t.last_modified = value;
             else if (key == "content-type") t.content_type = value;
             else if (key == "content-encoding" && !value.empty() && value != "identity") {
                 t.error = "Non-identity content encoding rejected"; return 0;
             } else if (key == "content-range") {
-                t.error = "Partial response rejected"; return 0;
+                if(!t.resumed_from || !t.content_range.empty()) {
+                    t.error = "Unexpected partial response"; return 0;
+                }
+                t.content_range=value;
+            } else if(key=="content-length") {
+                auto len=value=="0"?0:positive(value);
+                if(t.content_length && t.content_length!=len) throw std::runtime_error("Conflicting Content-Length");
+                t.content_length=len;
             }
         }
         return bytes;
@@ -337,11 +512,63 @@ static void set_up(Transfer& t) {
     SET(CURLOPT_USERAGENT, "TerraMind-Harvester/0.3");
     SET(CURLOPT_WRITEFUNCTION, body); SET(CURLOPT_WRITEDATA, &t);
     SET(CURLOPT_HEADERFUNCTION, header); SET(CURLOPT_HEADERDATA, &t);
+    if(t.resumed_from) {
+        t.range=std::to_string(t.resumed_from)+"-";
+        SET(CURLOPT_RANGE,t.range.c_str());
+        const auto condition="If-Range: "+t.checkpoint->etag;
+        t.request_headers=curl_slist_append(nullptr,condition.c_str());
+        if(!t.request_headers) throw std::runtime_error("Cannot allocate If-Range header");
+        SET(CURLOPT_HTTPHEADER,t.request_headers);
+    }
 #undef SET
+}
+
+static int acquire_resumable(const Options& cfg,Vault& vault) {
+    const auto& source=cfg.inputs.front().second;
+    for(int attempt=0;attempt<2;++attempt) {
+        auto cp=load_resume(vault,cfg,source);
+        bool fallback=false, invalid=false;
+        std::string finish_error;
+        {
+            Transfer t(cfg,vault,source,"https",&cp);
+            set_up(t);
+            auto result=curl_easy_perform(t.easy);
+            long status=0;
+            curl_easy_getinfo(t.easy,CURLINFO_RESPONSE_CODE,&status);
+            if(result==CURLE_OK && t.validated && (status==200 || status==206) && t.error.empty()) {
+                try {
+                    auto address=t.finish();
+                    vault.remove_counted(vault.resume_path(cfg.resume_id,".meta"));
+                    std::cout<<address<<std::endl;
+                    return 0;
+                } catch(const std::exception& e) {
+                    // A complete transfer failing final integrity/publication must
+                    // not preserve a suspect prefix for repeated retries.
+                    finish_error=e.what();
+                    t.invalid_resume=true;
+                }
+            }
+            fallback=t.retry_full || (t.resumed_from && (status==200 || status==416));
+            invalid=t.invalid_resume;
+            if(!fallback && !invalid && t.validated && t.error.empty()) t.save_checkpoint(true);
+            if(!fallback && !invalid) {
+                std::cerr<<"Resumable acquisition incomplete: "<<
+                    (t.error.empty()?"HTTP "+std::to_string(status)+" / "+curl_easy_strerror(result):t.error)<<'\n';
+                return 1;
+            }
+            // Destroy transfer and close handles before removing the old checkpoint.
+            t.raw.preserve(true);
+        }
+        discard_resume(vault,cfg.resume_id);
+        if(invalid && !fallback) throw std::runtime_error(finish_error.empty() ?
+            "Invalid range response; checkpoint discarded" : finish_error);
+    }
+    throw std::runtime_error("Server did not provide a complete acquisition");
 }
 
 static int acquire(const Options& cfg) {
     Vault vault(cfg);
+    if(!cfg.resume_id.empty()) return acquire_resumable(cfg,vault);
     bool failed = false;
     std::vector<std::string> urls;
     for (auto& [remote, input] : cfg.inputs) {
@@ -412,7 +639,7 @@ int main(int argc, char** argv) {
             if (arg == "--help") {
                 std::cout << "terramind_harvester --provider NAME --version VERSION --format FORMAT --rights RIGHTS --level LEVEL\n"
                           << "  --url HTTPS_URL and/or --file FILE (repeatable) [--vault PATH] [--quota-bytes N]\n"
-                          << "  [--max-bytes N] [--concurrency 1..16] [--expected-sha256 HASH (single input)] [--ca-file PATH]\n";
+                          << "  [--max-bytes N] [--concurrency 1..16] [--expected-sha256 HASH (single input)] [--ca-file PATH] [--resume-id 32_HEX (single URL)]\n";
                 return 0;
             }
             if (++i >= argc) throw std::runtime_error("Missing argument value");
@@ -428,6 +655,7 @@ int main(int argc, char** argv) {
             else if (arg == "--level") cfg.level = value;
             else if (arg == "--expected-sha256") cfg.expected = terramind::to_lower_hex(value);
             else if (arg == "--ca-file") cfg.ca = value;
+            else if (arg == "--resume-id") cfg.resume_id = value;
             else if (arg == "--file" || arg == "--url") cfg.inputs.emplace_back(arg=="--url",value);
             else throw std::runtime_error("Unknown argument: "+arg);
         }
@@ -440,6 +668,10 @@ int main(int argc, char** argv) {
         }
         if (!cfg.expected.empty() && (cfg.inputs.size()!=1 || !terramind::is_valid_sha256_hex(cfg.expected)))
             throw std::runtime_error("Expected SHA-256 requires one input and valid full digest");
+        if(!cfg.resume_id.empty() && (cfg.inputs.size()!=1 || !cfg.inputs.front().first ||
+            cfg.resume_id.size()!=32 || !std::all_of(cfg.resume_id.begin(),cfg.resume_id.end(),[](char c){
+                return (c>='0'&&c<='9')||(c>='a'&&c<='f'); })))
+            throw std::runtime_error("Resume ID must be 32 lowercase hex characters for one HTTPS URL");
         CurlGlobal init;
         for (const auto& [remote, input] : cfg.inputs) {
             if (remote) { if (input.size()>8192) throw std::runtime_error("URL too long"); quote(input); check_url(input); }

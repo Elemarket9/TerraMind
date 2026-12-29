@@ -2,6 +2,7 @@
 import argparse
 import json
 import sys
+import sqlite3
 from pathlib import Path
 
 from .ghcn import fetch, ingest, ingest_native, read_limited, replay
@@ -30,6 +31,21 @@ def main(argv=None) -> int:
     online.add_argument("station")
     for name in ("verify", "manifest", "observations", "replay"):
         sub.add_parser(name).add_argument("snapshot")
+    enqueue = sub.add_parser("queue-add", help="Persist one HTTPS acquisition request")
+    enqueue.add_argument("url")
+    for name in ("provider", "version", "format", "rights", "level"):
+        enqueue.add_argument("--" + name, required=True)
+    enqueue.add_argument("--max-bytes", type=int, default=128*1024*1024)
+    enqueue.add_argument("--expected-sha256")
+    enqueue.add_argument("--repeat", action="store_true", help="Create a fresh acquisition of the same source")
+    run_queue = sub.add_parser("queue-run", help="Recover and execute pending native acquisition jobs")
+    run_queue.add_argument("--harvester", type=Path, default=Path("harvester/build/terramind_harvester"))
+    run_queue.add_argument("--quota-bytes", type=int, default=1024**3)
+    run_queue.add_argument("--limit", type=int, default=100)
+    run_queue.add_argument("--ca-file", type=Path)
+    sub.add_parser("queue-status", help="Inspect durable native acquisition jobs")
+    retry_queue = sub.add_parser("queue-retry", help="Explicitly requeue a failed acquisition")
+    retry_queue.add_argument("job_id")
     args = parser.parse_args(argv)
     vault = Vault(args.vault)
     try:
@@ -48,6 +64,23 @@ def main(argv=None) -> int:
                 print(ingest_native(vault, args.station, refs))
             case "fetch-ghcn":
                 print(fetch(vault, args.station))
+            case "queue-add":
+                from .queue import AcquisitionQueue, Request
+                spec = Request(args.url, args.provider, args.version, args.format,
+                               args.rights, args.level, args.max_bytes, args.expected_sha256)
+                print(AcquisitionQueue(vault).enqueue(spec, args.repeat))
+            case "queue-run":
+                from .queue import AcquisitionQueue
+                results = AcquisitionQueue(vault).run(args.harvester, args.quota_bytes,
+                                                      args.limit, args.ca_file)
+                print(json.dumps(results, indent=2))
+                return 1 if any(r["state"] == "failed" for r in results) else 0
+            case "queue-status":
+                from .queue import AcquisitionQueue
+                print(json.dumps(AcquisitionQueue(vault).status(), indent=2))
+            case "queue-retry":
+                from .queue import AcquisitionQueue
+                AcquisitionQueue(vault).retry(args.job_id)
             case "verify":
                 vault.verify(args.snapshot)
                 print("Verified:", args.snapshot)
@@ -60,7 +93,7 @@ def main(argv=None) -> int:
                 if manifest["schema"] != "terramind.snapshot.v1":
                     raise ValueError("Native acquisition is not a decoded observation snapshot")
                 sys.stdout.buffer.write(vault.get(manifest["observations"]["sha256"]))
-    except (ValueError, OSError, ArithmeticError) as error:
+    except (ValueError, OSError, ArithmeticError, sqlite3.Error) as error:
         print(f"TerraMind: {error}", file=sys.stderr)
         return 1
     return 0

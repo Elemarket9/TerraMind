@@ -19,6 +19,7 @@ public:
 
     void update(const void* data, std::size_t size);
     std::string finalize_hex();
+    std::string snapshot_hex() const;
     void reset();
 
     static std::string hash_bytes(const void* data, std::size_t size);

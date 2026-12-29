@@ -64,6 +64,13 @@ std::string Sha256Hasher::finalize_hex() {
     return oss.str();
 }
 
+std::string Sha256Hasher::snapshot_hex() const {
+    Sha256Hasher copy;
+    if (EVP_MD_CTX_copy_ex(copy.impl_->ctx, impl_->ctx) != 1)
+        throw std::runtime_error("Cannot copy SHA256 state");
+    return copy.finalize_hex();
+}
+
 std::string Sha256Hasher::hash_bytes(const void* data, std::size_t size) {
     Sha256Hasher h;
     h.update(data, size);

@@ -4,6 +4,8 @@ All test bytes and HTTPS responses are fixtures in temporary test Vaults.
 They are not scientific observations or live-provider verification.
 """
 import hashlib
+import sqlite3
+import sys
 import http.server
 import ssl
 import subprocess
@@ -14,9 +16,11 @@ import unittest
 from pathlib import Path
 
 from terramind.vault import Vault, IntegrityError, canonical
+from terramind.queue import AcquisitionQueue, Request
 
 BIN = Path(__file__).resolve().parents[1] / "harvester/build/terramind_harvester"
 BODY = b"fixture native bytes\x00\xff" * 12000
+RESUME_BODY = BODY * 8
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -24,6 +28,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     active = 0
     peak = 0
     lock = threading.Lock()
+    range_requests = []
+    changed = False
 
     def log_message(self, *args):
         pass
@@ -34,6 +40,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             Handler.peak = max(Handler.peak, Handler.active)
         try:
             path = self.path
+            if path.startswith("/resume"):
+                self.serve_resume(path)
+                return
             status = {"/partial": 206, "/redirect": 302, "/throttle": 429}.get(path, 200)
             self.send_response(status)
             self.send_header("Content-Type", "application/octet-stream")
@@ -67,6 +76,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
         finally:
             with self.lock:
                 Handler.active -= 1
+
+
+
+    def serve_resume(self, path):
+        requested = self.headers.get("Range")
+        payload = RESUME_BODY
+        etag = '"resume-v1"'
+        start = 0
+        code = 200
+        if path == "/resume-weak":
+            etag = 'W/"weak-version"'
+        if path == "/resume-changed" and Handler.changed:
+            payload = b"z" * len(RESUME_BODY)
+            etag = '"resume-v2"'
+        if requested:
+            with self.lock:
+                Handler.range_requests.append((requested, self.headers.get("If-Range")))
+            if path == "/resume-changed":
+                # A compliant If-Range fallback returns the new complete representation.
+                payload = b"z" * len(RESUME_BODY)
+                etag = '"resume-v2"'
+            elif self.headers.get("If-Range") == etag and requested.startswith("bytes="):
+                start = int(requested[6:-1])
+                code = 206
+        self.send_response(code)
+        self.send_header("ETag", etag)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(payload)-start))
+        self.send_header("Connection", "close")
+        if code == 206:
+            wrong = 1 if path == "/resume-invalid" else 0
+            self.send_header("Content-Range", f"bytes {start+wrong}-{len(payload)-1}/{len(payload)}")
+        self.end_headers()
+        for offset in range(start, len(payload), 131072):
+            self.wfile.write(payload[offset:offset+131072])
+            self.wfile.flush()
+            time.sleep(0.04)
+        self.close_connection = True
 
 
 @unittest.skipUnless(BIN.is_file(), "Build native Harvester first: make -C harvester")
@@ -117,11 +164,11 @@ class HarvesterTests(unittest.TestCase):
     def url(self, path):
         return f"https://127.0.0.1:{self.server.server_port}{path}"
 
-    def verify(self, address):
+    def verify(self, address, payload=BODY):
         m = self.vault.verify(address)
-        self.assertEqual(m["sha256"], hashlib.sha256(BODY).hexdigest())
-        self.assertEqual(m["byte_size"], len(BODY))
-        self.assertEqual(self.vault.get(m["sha256"]), BODY)
+        self.assertEqual(m["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertEqual(m["byte_size"], len(payload))
+        self.assertEqual(self.vault.get(m["sha256"]), payload)
         self.assertEqual(self.vault._path("manifests", address).read_bytes(), canonical(m))
         return m
 
@@ -230,6 +277,197 @@ class HarvesterTests(unittest.TestCase):
             if proc.poll() is None:
                 proc.kill()
                 proc.communicate()
+
+    def interrupt_checkpoint(self, job_id, path):
+        process = subprocess.Popen([str(BIN), "--vault", str(self.vault.root),
+                                    "--provider", "test_fixture", "--version", "fixture-v1",
+                                    "--format", "bin", "--rights", "test-only",
+                                    "--level", "not-an-observation", "--ca-file", str(self.cert),
+                                    "--resume-id", job_id, "--url", self.url(path)],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        meta = self.vault.root/"harvester-resume"/(job_id+".meta")
+        try:
+            deadline = time.monotonic()+5
+            while time.monotonic()<deadline:
+                if process.poll() is not None:
+                    self.fail("Transfer finished before checkpoint")
+                if meta.is_file():
+                    break
+                time.sleep(0.01)
+            else:
+                self.fail("No durable checkpoint observed")
+            process.kill()
+            process.communicate(timeout=5)
+            return int(meta.read_text().splitlines()[3])
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+
+    def test_verified_resume_after_kill(self):
+        job_id="a"*32
+        offset=self.interrupt_checkpoint(job_id,"/resume")
+        Handler.range_requests.clear()
+        address=self.run_harvester("--resume-id",job_id,"--url",self.url("/resume")).stdout.strip()
+        record=self.verify(address, RESUME_BODY)
+        self.assertEqual(record["resumed_from_bytes"],offset)
+        self.assertIn((f"bytes={offset}-",'"resume-v1"'),Handler.range_requests)
+        self.assertFalse(list((self.vault.root/"harvester-resume").iterdir()))
+
+    def test_resume_if_range_fallback_keeps_new_version_only(self):
+        job_id="b"*32
+        self.interrupt_checkpoint(job_id,"/resume-changed")
+        # The server must send the new version during the fresh request too.
+        # Toggle this path after the first request via persistent handler state.
+        Handler.changed = True
+        try:
+            address=self.run_harvester("--resume-id",job_id,"--url",self.url("/resume-changed")).stdout.strip()
+        finally:
+            Handler.changed = False
+        record=self.vault.verify(address)
+        self.assertEqual(record["resumed_from_bytes"],0)
+        self.assertEqual(self.vault.get(record["sha256"]),b"z"*len(RESUME_BODY))
+        self.assertEqual(record["etag"],'"resume-v2"')
+
+    def test_weak_etag_never_resumes_partial_data(self):
+        job_id="f"*32
+        proc=subprocess.Popen([str(BIN),"--vault",str(self.vault.root),
+                               "--provider","test_fixture","--version","fixture-v1",
+                               "--format","bin","--rights","test-only","--level","not-an-observation",
+                               "--ca-file",str(self.cert),"--resume-id",job_id,
+                               "--url",self.url("/resume-weak")],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        part=self.vault.root/"harvester-resume"/(job_id+".part")
+        meta=part.with_suffix(".meta")
+        try:
+            deadline=time.monotonic()+5
+            while time.monotonic()<deadline:
+                if proc.poll() is not None: self.fail("Transfer finished before kill")
+                if part.exists() and part.stat().st_size>1024*1024: break
+                time.sleep(0.01)
+            else:
+                self.fail("No partial data observed")
+            proc.kill()
+            proc.communicate(timeout=5)
+            self.assertFalse(meta.exists())
+            Handler.range_requests.clear()
+            address=self.run_harvester("--resume-id",job_id,"--url",self.url("/resume-weak")).stdout.strip()
+            self.assertEqual(self.verify(address,RESUME_BODY)["resumed_from_bytes"],0)
+            self.assertFalse(Handler.range_requests)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+
+    def test_resume_id_cannot_change_request(self):
+        job_id="e"*32
+        self.interrupt_checkpoint(job_id,"/resume")
+        self.run_harvester("--resume-id",job_id,"--url",self.url("/resume-changed"),ok=False)
+        self.assertTrue((self.vault.root/"harvester-resume"/(job_id+".meta")).is_file())
+
+    def test_resume_wrong_content_range_refused(self):
+        job_id="c"*32
+        self.interrupt_checkpoint(job_id,"/resume-invalid")
+        self.run_harvester("--resume-id",job_id,"--url",self.url("/resume-invalid"),ok=False)
+        self.assertFalse(list((self.vault.root/"manifests").glob("*/*")))
+        self.assertFalse(list((self.vault.root/"harvester-resume").iterdir()))
+
+    def test_corrupt_prefix_restarts_no_range(self):
+        job_id="d"*32
+        self.interrupt_checkpoint(job_id,"/resume")
+        part=self.vault.root/"harvester-resume"/(job_id+".part")
+        with part.open("r+b") as f:
+            f.write(b"corrupt")
+        Handler.range_requests.clear()
+        address=self.run_harvester("--resume-id",job_id,"--url",self.url("/resume")).stdout.strip()
+        self.assertEqual(self.verify(address, RESUME_BODY)["resumed_from_bytes"],0)
+        self.assertFalse(Handler.range_requests)
+
+    def queue_spec(self, path="/ok"):
+        return Request(self.url(path),"test_fixture","fixture-v1","bin",
+                       "test-only","not-an-observation")
+
+    def test_durable_queue_duplicate_run_and_explicit_repeat(self):
+        queue=AcquisitionQueue(self.vault)
+        spec=self.queue_spec()
+        first=queue.enqueue(spec)
+        self.assertEqual(queue.enqueue(spec),first)
+        second=queue.enqueue(spec,repeat=True)
+        self.assertNotEqual(first,second)
+        result=AcquisitionQueue(self.vault).run(BIN,1024**3,limit=1,ca_file=self.cert)
+        self.assertEqual(len(result),1)
+        self.verify(result[0]["manifest"])
+        remaining=queue.run(BIN,1024**3,ca_file=self.cert)
+        self.assertEqual(len(remaining),1)
+        self.verify(remaining[0]["manifest"])
+        self.assertEqual(queue.run(BIN,1024**3,ca_file=self.cert),[])
+        self.assertEqual({r["state"] for r in queue.status()},{"completed"})
+
+    def test_queue_reconciles_published_receipt_after_runner_crash(self):
+        queue=AcquisitionQueue(self.vault)
+        job_id=queue.enqueue(self.queue_spec())
+        # Model the crash after the child committed its manifest but before the queue commit.
+        with sqlite3.connect(queue.db_path) as db:
+            db.execute("UPDATE acquisition_job SET state='running',attempts=1 WHERE id=?",(job_id,))
+        address=self.run_harvester("--resume-id",job_id,"--url",self.url("/ok")).stdout.strip()
+        result=queue.run(BIN,1024**3,ca_file=self.cert)
+        self.assertEqual(result,[{"id":job_id,"state":"completed","manifest":address,"recovered":True}])
+        self.assertEqual(queue.status()[0]["attempts"],1)
+        self.assertEqual(len(list((self.vault.root/"manifests").glob("*/*"))),1)
+
+    def test_actual_queue_runner_kill_retains_child_lock_and_recovers(self):
+        queue=AcquisitionQueue(self.vault)
+        job_id=queue.enqueue(self.queue_spec("/resume"))
+        proc=subprocess.Popen([sys.executable,"-m","terramind","--vault",str(self.vault.root),
+                               "queue-run","--harvester",str(BIN),"--ca-file",str(self.cert)],
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        meta=self.vault.root/"harvester-resume"/(job_id+".meta")
+        try:
+            deadline=time.monotonic()+5
+            while not meta.exists() and time.monotonic()<deadline:
+                if proc.poll() is not None: self.fail("Runner exited before checkpoint")
+                time.sleep(0.01)
+            self.assertTrue(meta.exists())
+            self.assertEqual(queue.status()[0]["state"],"running")
+            proc.kill()
+            # The native child owns the inherited flock while its transfer continues.
+            with self.assertRaisesRegex(ValueError,"Another queue"):
+                queue.run(BIN,1024**3,ca_file=self.cert)
+            proc.communicate(timeout=10)
+            deadline=time.monotonic()+5
+            while time.monotonic()<deadline:
+                try:
+                    result=queue.run(BIN,1024**3,ca_file=self.cert)
+                    break
+                except ValueError as exc:
+                    if "Another queue" not in str(exc): raise
+                    time.sleep(0.05)
+            else:
+                self.fail("Child did not release inherited lock")
+            self.assertEqual(result[0]["state"],"completed")
+            self.assertTrue(result[0]["recovered"])
+            self.assertEqual(queue.status()[0]["attempts"],1)
+            self.verify(result[0]["manifest"],RESUME_BODY)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+
+    def test_queue_rejects_changed_persisted_request(self):
+        queue=AcquisitionQueue(self.vault)
+        job_id=queue.enqueue(self.queue_spec())
+        with sqlite3.connect(queue.db_path) as db:
+            db.execute("UPDATE acquisition_job SET spec_json=replace(spec_json,'fixture-v1','fixture-v2') WHERE id=?",(job_id,))
+        with self.assertRaisesRegex(IntegrityError,"request checksum"):
+            queue.run(BIN,1024**3,ca_file=self.cert)
+
+    def test_queue_failed_job_waits_for_explicit_retry(self):
+        queue=AcquisitionQueue(self.vault)
+        job_id=queue.enqueue(self.queue_spec("/throttle"))
+        self.assertEqual(queue.run(BIN,1024**3,ca_file=self.cert)[0]["state"],"failed")
+        self.assertEqual(queue.run(BIN,1024**3,ca_file=self.cert),[])
+        queue.retry(job_id)
+        self.assertEqual(queue.run(BIN,1024**3,ca_file=self.cert)[0]["state"],"failed")
+        self.assertEqual(queue.status()[0]["attempts"],2)
 
     def test_native_byte_limit(self):
         self.run_harvester("--file", str(self.sample), "--max-bytes", str(len(BODY)-1), ok=False)

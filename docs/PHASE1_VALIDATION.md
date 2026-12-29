@@ -45,4 +45,32 @@ actual mid-transfer process kill followed by clean restart, and native source
 version bracketing plus snapshot replay. Test-local HTTPS serves only isolated
 fixtures, not measured data. Live NOAA verification is separate. Native
 Windows, actual SDR hardware, authenticated satellite downloads, durable queued
-jobs, and validated Range resume are not certified by these tests.
+jobs, and validated Range resume were not covered by that earlier test run.
+
+## Durable queue and verified Range restart (2026-12-29)
+
+Local Linux build: **37/37 tests**. Additional checks cover persisted queue
+deduplication/repeat, request checksum corruption, explicit retry, actual
+scheduler process kill while its native child owns the inherited lock, crash
+window after committed publication, interrupted native download resumption
+with exact ETag/Content-Range/length, corrupt prefix restart, changed-server
+200 fallback, weak validators and request-ID mismatch. Tests serve bounded
+HTTPS fixtures only.
+
+Live evidence (NOAA, with no simulated data):
+
+- Queue acquisition of Tokyo's `JA000047662.dly`, 944,190 bytes, completed in
+  one attempt and independently verified. Blob SHA-256
+  `fc0d3767b09885b371adc754838dcd44fa9bab4d7795c59bf945db06adcf13f2`.
+  A second queue run returned no outstanding work (no duplicate collection).
+- A real `ghcnd-stations.txt` transfer was intentionally interrupted after a
+  durable prefix of **1,055,710 bytes**. It resumed that exact prefix and
+  completed **11,441,526 bytes**. The final SHA-256
+  `c0269123866a93632092b211a78aa8263a48ebcf8636e361b80351d1b6822056`
+  was identical to the earlier independent full acquisition of the same
+  NOAA file. Native acquisition manifest:
+  `cb24a6c5ad00379ef805a8230b0879e6ece36b6b68e935adb0b96b536f8e571f`.
+
+The live verification qualifies that NOAA transfer only. It does not certify
+every provider's Range behavior, native Windows operation, real SDR hardware,
+NASA/Copernicus credentials, or full distributed learning.
