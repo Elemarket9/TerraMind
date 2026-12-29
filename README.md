@@ -2,7 +2,7 @@
 
 **An open-source intelligence for the unknown.**
 
-TerraMind is an independent scientific discovery project. Its mission is to learn from observations, detect overlooked patterns, formulate falsifiable hypotheses, and issue evidence-based predictions and warnings. Anyone can challenge its conclusions. Neither human authority nor machine confidence substitutes for evidence.
+TerraMind is an independent scientific discovery project. Its mission is to learn from observations, detect overlooked patterns, formulate falsifiable hypotheses, explore inventions across scientific and engineering domains, and issue evidence-based predictions and warnings. Anyone can challenge its conclusions. Neither human authority nor machine confidence substitutes for evidence.
 
 > No theory is beyond questioning. No discovery is exempt from verification.
 
@@ -41,6 +41,10 @@ TerraMind is free to investigate scientific hypotheses and challenge its own con
 ## Getting started
 
 The initial Phase 1 pipeline uses an independently operated local Vault and a worldwide NOAA GHCN-Daily adapter. See [the Phase 1 guide](docs/PHASE1.md) for commands, reproducibility checks and remaining evidence gates. The [C++ Harvester](docs/HARVESTER.md) streams native inputs into the same Vault; Python then derives validated observation snapshots. Durable parallel jobs, verified resume, bounded NASA/CDSE catalog discovery, and the first reproducible past-only anomaly baseline are implemented. [Native satellite decoding and spatial-temporal pattern memory](docs/SATELLITE.md) use real public NOAA ABI Level 1b radiance. [Seasonal and multiscale temporal learning](docs/TEMPORAL.md) adds prior-year analogs, disjoint-window change scores and held-out date-matched station associations. [Native GLM lightning and ABI scene context](docs/LIGHTNING.md) connect two observation modalities with explicit temporal and spatial limitations. [CHALLENGER](docs/CHALLENGER.md) independently replays source data, evaluates fixed chronological, differencing and time-shift controls, and publishes supporting and conflicting evidence. Its first beyond-Earth benchmark uses real optical and radio observations of the Sun. [GENESIS](docs/GENESIS.md) learns repeating dimming hypotheses from native Kepler light curves and tests frozen candidates on later observation quarters. [DREAM](docs/DREAM.md) automatically compares competing constant, trend, harmonic and dimming models and challenges the frozen selection on later data, including an active galaxy benchmark. [ORACLE](docs/ORACLE.md) freezes daily forecasts, compares baselines and uncertainty, retains calibration failures, and scores prospective predictions against later observed outcomes. [Symbolic GENESIS](docs/SYMBOLIC.md) constructs its own empirical equations through bounded expression-tree search, fits coefficients, archives alternative models and challenges the frozen formula on separate dates. [EVOLUTION](docs/EVOLUTION.md) retrains versioned models, compares shared later forecast evidence and records local research promotions, rejections and rollback without modifying executable code. [Wide DREAM and cold CHALLENGER](docs/WIDE_DREAM.md) separate broad speculative hypothesis generation from strict screening and later confirmation, including the option of zero survivors. [Decentralized peer evidence exchange](docs/PEERS.md) lets independent nodes sign selected evidence, verify exact content dependencies, and replay research after the originating peer goes offline.
+
+## Invention research direction
+
+The [Invention Engine specification](docs/INVENTION_ENGINE.md) expands the research contract beyond equations to materials, devices, theories, systems and algorithms, on Earth and beyond. This is a proposed next milestone, not an implemented capability or a claim of novel inventions.
 
 ## Local-first operation
 
