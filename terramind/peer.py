@@ -164,6 +164,7 @@ def policy_check(m, noncommercial=False):
                 "terramind.bio-lab-",
                 "terramind.bio-discovery.",
                 "terramind.planet-",
+                "terramind.eagle-eye-",
             )
         )
         or m["schema"] == "terramind.biodiversity-record-count.v1"

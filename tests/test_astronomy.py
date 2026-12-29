@@ -172,6 +172,33 @@ class AstronomyTests(unittest.TestCase):
             "survives_registered_checks",
         )
 
+    def test_sky_shortlist_uses_later_quarters_and_catalog(self):
+        from terramind import eagle_eye_sky, planet_catalog
+        from terramind.vault import canonical
+
+        train = decode_kepler(self.v, self.acquisition(self.fixture(2, 100), 2))
+        hypothesis = discover_dimming(self.v, train, 0.5, 3.0, 3000, (0.06, 0.08, 0.1))
+        holdouts = [
+            decode_kepler(self.v, self.acquisition(self.fixture(3, 150), 3)),
+            decode_kepler(self.v, self.acquisition(self.fixture(4, 200), 4)),
+        ]
+        catalog = planet_catalog.acquire(
+            self.v,
+            self.target,
+            fetcher=lambda *_: (canonical([]), {}),
+        )
+        report = eagle_eye_sky.run(self.v, hypothesis, holdouts, catalog)
+        result = eagle_eye_sky.results(self.v, report)
+        self.assertEqual(
+            result["candidates_tested"], len(self.v.manifest(hypothesis)["candidates"])
+        )
+        self.assertEqual(
+            result["candidates"][0]["outcome"], "UNMATCHED_REQUIRES_INDEPENDENT_OBSERVATIONS"
+        )
+        self.assertFalse(result["independent_instrument_verified"])
+        with self.assertRaises(ValueError):
+            eagle_eye_sky.run(self.v, hypothesis, [train, holdouts[0]], catalog)
+
     def test_event_windows_require_both_local_wings(self):
         import numpy as np
 

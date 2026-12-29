@@ -178,6 +178,12 @@ def main(argv=None, *, private=False) -> int:
     eagle.add_argument("--bounds", nargs=4, type=int, help="Explicit grid boundaries")
     for name in ("eagle-eye-run", "eagle-eye-results", "eagle-eye-replay"):
         sub.add_parser(name).add_argument("address")
+    sky = sub.add_parser("eagle-eye-sky", help="Challenge every frozen Kepler candidate")
+    sky.add_argument("hypothesis")
+    sky.add_argument("catalog")
+    sky.add_argument("holdouts", nargs="+")
+    sub.add_parser("eagle-eye-sky-results").add_argument("address")
+    sub.add_parser("eagle-eye-blindspots").add_argument("address")
     ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
     ocean.add_argument("station")
     ocean.add_argument("start")
@@ -819,6 +825,18 @@ def main(argv=None, *, private=False) -> int:
                 from .eagle_eye import replay as replay_eagle
 
                 print("Reproduced:", replay_eagle(vault, args.address))
+            case "eagle-eye-blindspots":
+                from .eagle_eye import blindspots
+
+                print(json.dumps(blindspots(vault, args.address), indent=2, sort_keys=True))
+            case "eagle-eye-sky":
+                from .eagle_eye_sky import run as sky_run
+
+                print(sky_run(vault, args.hypothesis, args.holdouts, args.catalog))
+            case "eagle-eye-sky-results":
+                from .eagle_eye_sky import results as sky_results
+
+                print(json.dumps(sky_results(vault, args.address), indent=2, sort_keys=True))
             case "analysis-results":
                 record = vault.verify(args.address)
                 if record["schema"] != "terramind.analysis.v1":

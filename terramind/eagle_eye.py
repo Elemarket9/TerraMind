@@ -14,7 +14,7 @@ import json
 from . import challenger, ocean_observations, temporal
 from .anomaly import MAD_NORMAL_SCALE
 from .invention import address, exact_int, keys, require
-from .vault import canonical
+from .vault import canonical, digest
 
 PLAN = "terramind.eagle-eye-plan.v1"
 REPORT = "terramind.eagle-eye-report.v1"
@@ -242,6 +242,10 @@ def verify_links(vault, m):
             vault.verify_blob(m["evidence"]["sha256"]) == m["evidence"]["bytes"],
             "EAGLE EYE evidence byte count mismatch",
         )
+        require(
+            digest(_evidence(vault, m["plan"])) == m["evidence"]["sha256"],
+            "EAGLE EYE semantic replay mismatch",
+        )
 
 
 def _fmt(value):
@@ -445,7 +449,7 @@ def _pair(x, y, plan):
     return result
 
 
-def run(vault, plan_ref):
+def _evidence(vault, plan_ref):
     plan = vault.verify(plan_ref)
     require(plan["schema"] == PLAN, "Expected EAGLE EYE plan")
     series = _sources(vault, plan["inputs"])
@@ -515,6 +519,11 @@ def run(vault, plan_ref):
     }
     raw = canonical(evidence)
     require(len(raw) <= MAX_REPORT, "EAGLE EYE evidence exceeds byte budget")
+    return raw
+
+
+def run(vault, plan_ref):
+    raw = _evidence(vault, plan_ref)
     return vault.publish_manifest(
         {
             "schema": REPORT,
@@ -529,7 +538,7 @@ def run(vault, plan_ref):
 def replay(vault, ref):
     m = vault.verify(ref)
     require(
-        m["schema"] == REPORT and run(vault, m["plan"]) == ref,
+        m["schema"] == REPORT,
         "EAGLE EYE replay did not reproduce the archived evidence",
     )
     return ref
@@ -538,3 +547,47 @@ def replay(vault, ref):
 def results(vault, ref):
     replay(vault, ref)
     return json.loads(vault.get(vault.manifest(ref)["evidence"]["sha256"]))
+
+
+def _ranges(indices):
+    """Compact an ordered list of absent ticks into half-open ranges."""
+    spans = []
+    for k in indices:
+        if spans and spans[-1][1] == k:
+            spans[-1][1] += 1
+        else:
+            spans.append([k, k + 1])
+    return spans
+
+
+def blindspots(vault, ref):
+    """Explain every missing or unscored tick without implying a detection."""
+    evidence = results(vault, ref)
+    plan = vault.manifest(vault.manifest(ref)["plan"])
+    streams = _sources(vault, plan["inputs"])
+    a, b, c, d = plan["bounds"]
+    result = []
+    for stream, weak in zip(streams, evidence["weak_signal"]):
+        missing = _ranges(k for k in range(a, d) if k not in stream.values)
+        assessed = set()
+        for row in weak["holdout"]:
+            if row["tail_rank"] is not None and row["adaptive_tail_rank"] is not None:
+                assessed.update(range(row["start"], row["stop"]))
+        result.append(
+            {
+                "identity": stream.identity,
+                "missing_ranges": missing,
+                "missing_ticks": sum(stop - start for start, stop in missing),
+                "unassessed_holdout_ranges": _ranges(k for k in range(c, d) if k not in assessed),
+                "unassessed_holdout_ticks": d - c - len(assessed),
+                "assessed_holdout_ticks": len(assessed),
+                "status": weak["status"],
+            }
+        )
+    return {
+        "report": ref,
+        "axis": plan["axis"],
+        "bounds": [a, b, c, d],
+        "streams": result,
+        "scope": "Missing and unscored ticks are unknown, not evidence of absence.",
+    }
