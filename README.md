@@ -79,6 +79,11 @@ baselines, freezes cross-source lag candidates before later validation, accounts
 for blind spots and archives research questions for independent verification.
 It runs against existing NOAA coastal acquisitions and supports archived
 weather, solar and native Kepler photometry. No novel scientific discovery is claimed.
+Later-observation CHALLENGER plans freeze the question, direction and interval,
+reject recycled or overlapping measurements, and preserve both confirming and
+conflicting results. The existing coastal research service retains a durable
+bounded follow-up queue and never silently changes a missed window.
+
 
 The [autonomous research service](docs/AUTONOMOUS_SERVICE.md) begins research at startup, resumes durable plans after restarts, regulates public-source acquisition and pauses at a configurable disk threshold. Deploy with `docker compose up -d --build` or the supplied systemd unit.
 

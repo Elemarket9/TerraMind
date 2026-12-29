@@ -178,6 +178,16 @@ def main(argv=None, *, private=False) -> int:
     eagle.add_argument("--bounds", nargs=4, type=int, help="Explicit grid boundaries")
     for name in ("eagle-eye-run", "eagle-eye-results", "eagle-eye-replay"):
         sub.add_parser(name).add_argument("address")
+    followup = sub.add_parser("eagle-followup-plan", help="Freeze a later-window challenge")
+    followup.add_argument("discovery")
+    followup.add_argument("question_index", type=int)
+    followup.add_argument("start", type=int)
+    followup.add_argument("end", type=int)
+    followup_run = sub.add_parser("eagle-followup-run")
+    followup_run.add_argument("plan")
+    followup_run.add_argument("sources", nargs="+")
+    for name in ("eagle-followup-results", "eagle-followup-replay"):
+        sub.add_parser(name).add_argument("address")
     ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
     ocean.add_argument("station")
     ocean.add_argument("start")
@@ -819,6 +829,22 @@ def main(argv=None, *, private=False) -> int:
                 from .eagle_eye import replay as replay_eagle
 
                 print("Reproduced:", replay_eagle(vault, args.address))
+            case "eagle-followup-plan":
+                from .eagle_followup import freeze
+
+                print(freeze(vault, args.discovery, args.question_index, args.start, args.end))
+            case "eagle-followup-run":
+                from .eagle_followup import run
+
+                print(run(vault, args.plan, args.sources))
+            case "eagle-followup-results":
+                from .eagle_followup import results
+
+                print(json.dumps(results(vault, args.address), indent=2, sort_keys=True))
+            case "eagle-followup-replay":
+                from .eagle_followup import replay as replay_followup
+
+                print("Reproduced:", replay_followup(vault, args.address))
             case "analysis-results":
                 record = vault.verify(args.address)
                 if record["schema"] != "terramind.analysis.v1":

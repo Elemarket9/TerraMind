@@ -189,6 +189,23 @@ def build(vault) -> dict:
         except Exception:
             pass
 
+    dossier["eagle_followups"] = []
+    for job in st.get("eagle_followups") or []:
+        entry = {
+            "plan": job["plan"],
+            "bounds": [job["start_tick"], job["stop_tick"]],
+            "state": job["state"],
+            "result": job["result"],
+        }
+        if job.get("result"):
+            from .eagle_followup import results
+
+            try:
+                entry["outcome"] = results(vault, job["result"])["result"]["status"]
+            except (ValueError, OSError, KeyError):
+                entry["outcome"] = "EVIDENCE_REPLAY_FAILED"
+        dossier["eagle_followups"].append(entry)
+
     for job in st.get("empirical") or []:
         entry = {
             "stream": job["name"],
@@ -319,6 +336,15 @@ def render_markdown(d: dict) -> str:
                     f"median=`{cand['baseline_median']}`, robust_z=`{cand['robust_z']}`"
                 )
             lines.append("")
+
+    if d.get("eagle_followups"):
+        lines.extend(["## EAGLE EYE later-observation challenges", ""])
+        for job in d["eagle_followups"]:
+            lines.append(
+                f"- Plan `{job['plan']}`: {job['state']}; "
+                f"outcome: {job.get('outcome', 'awaiting fixed interval')}."
+            )
+        lines.append("")
 
     if d["biology"]:
         lines.extend(["## Observational Biology Labs", ""])
