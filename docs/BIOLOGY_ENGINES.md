@@ -75,6 +75,13 @@ redirects, and blocks redistribution through the peer profile pending
 rights review. Offline decode and replay are allowed; live acquisition
 is not available in the private node profile.
 
+## Empirical observation lab
+
+The [functional empirical lab](FUNCTIONAL_BIO_LAB.md) independently acquires
+and evaluates real botanical and wildlife morphology data, with immutable source
+bytes, quality reports, frozen holdouts and separate baseline tests. Its empirical
+results do not promote the abstract biology worlds into biological facts.
+
 ## Boundaries and next stage
 
 These engines model abstract principles and search existing literature
