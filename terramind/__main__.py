@@ -515,6 +515,18 @@ def main(argv=None, *, private=False) -> int:
     sub.add_parser("online-replay", help="Replay archived online evidence offline").add_argument(
         "address"
     )
+    question = sub.add_parser("question-plan", help="Freeze a bounded public scientific question")
+    question.add_argument("question")
+    question_run = sub.add_parser("question-run", help="Acquire and checkpoint question sources")
+    question_run.add_argument("address")
+    question_run.add_argument("--limit", type=int, default=16)
+    question_run.add_argument("--timeout", type=int, default=15)
+    sub.add_parser(
+        "question-status", help="Inspect and replay archived question sources"
+    ).add_argument("address")
+    sub.add_parser(
+        "question-replay", help="Replay an individual question source receipt"
+    ).add_argument("address")
     cycle = sub.add_parser("cycle-plan", help="Freeze independent online and local research lanes")
     cycle.add_argument("--models", nargs="+")
     cycle.add_argument("--seeds", type=int, nargs="+", default=[0])
@@ -1485,6 +1497,24 @@ def main(argv=None, *, private=False) -> int:
                 from .research_cycle import replay
 
                 print("Reproduced:", replay(vault, args.address))
+            case "question-plan" | "question-run" | "question-status" | "question-replay":
+                from . import question_research as questions
+
+                if args.command == "question-plan":
+                    print(questions.freeze(vault, args.question))
+                elif args.command == "question-run":
+                    print(
+                        json.dumps(
+                            questions.run(
+                                vault, args.address, limit=args.limit, timeout=args.timeout
+                            ),
+                            indent=2,
+                        )
+                    )
+                elif args.command == "question-status":
+                    print(json.dumps(questions.status(vault, args.address), indent=2))
+                else:
+                    print(json.dumps(questions.replay(vault, args.address), indent=2))
             case "online-plan":
                 from .online_research import freeze
 
