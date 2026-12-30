@@ -54,6 +54,8 @@ jobs:
           terramind-sentinel-watch --help
           terramind-dream --help
           terramind-learn --help
+          terramind-discover --help
+          terramind-discover --vault "$(mktemp -d)" --status
           terramind-learn --vault "$(mktemp -d)" coverage
           terramind-dream --vault "$(mktemp -d)" --status
           terramind-service --vault "$(mktemp -d)" --status
@@ -98,16 +100,16 @@ jobs:
           import json
           c = json.load(open("/tmp/terramind-compose.json"))
           s = c["services"]
-          assert set(s) == {"terramind", "dream", "sky-watch", "sentinel-watch"}
+          assert set(s) == {"terramind", "dream", "sky-watch", "sentinel-watch", "reference-discovery"}
           assert all(not v.get("depends_on") for v in s.values())
           assert all(v["restart"] == "unless-stopped" and v["read_only"] for v in s.values())
           assert s["dream"]["network_mode"] == "none"
           assert {v["volumes"][0]["source"] for v in s.values()} == {
-              "terra-vault", "dream-vault", "sky-vault", "sentinel-vault"
+              "terra-vault", "dream-vault", "sky-vault", "sentinel-vault", "reference-vault"
           }
           assert s["sky-watch"]["build"]["dockerfile"] == "Dockerfile.sky"
           PY
-          # Start the four real image entrypoints at once without making
+          # Start the five real image entrypoints at once without making
           # public scientific requests in CI. All are read-only status probes.
           cat > /tmp/terramind-compose-smoke.yaml <<'YAML'
           services:
@@ -124,6 +126,10 @@ jobs:
               command: ["--vault", "/var/lib/terramind", "--status"]
               restart: "no"
               network_mode: none
+            reference-discovery:
+              command: ["--vault", "/var/lib/terramind", "--status"]
+              restart: "no"
+              network_mode: none
             sky-watch:
               command: ["--status"]
               restart: "no"
@@ -136,7 +142,7 @@ jobs:
           rows = [json.loads(line) for line in open("/tmp/terramind-containers.jsonl") if line.strip()]
           if len(rows) == 1 and isinstance(rows[0], list):
               rows = rows[0]
-          assert {r["Service"] for r in rows} == {"terramind", "dream", "sky-watch", "sentinel-watch"}
+          assert {r["Service"] for r in rows} == {"terramind", "dream", "sky-watch", "sentinel-watch", "reference-discovery"}
           assert all(r["ExitCode"] == 0 for r in rows)
           PY
 

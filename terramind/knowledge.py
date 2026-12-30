@@ -48,7 +48,12 @@ DOMAINS = {
     "ecology": ("biodiversity_observations", "ecosystem_model", "plant_water_model"),
     "mathematics": ("formal_math", "algorithm_correctness"),
     "physics": ("physical_model", "materials_model", "independent_measurements"),
-    "human_health": ("public_health_coverage", "clinical_evidence", "hiv_biology"),
+    "human_health": (
+        "public_health_coverage",
+        "clinical_evidence",
+        "hiv_biology",
+        "cancer_biology",
+    ),
     "biology": ("comparative_observations", "abstract_biology_model", "validated_cell_repair"),
 }
 COMMON_METHODS = {
@@ -715,6 +720,7 @@ def main(argv=None):
     sub.add_parser("coverage")
     q = sub.add_parser("query")
     q.add_argument("topic")
+    q.add_argument("--reference-vault", type=Path, help="Separate reference discovery index")
     args = p.parse_args(argv)
     local = Vault(args.vault)
     with closing(open_db(args.vault)) as db:
@@ -722,6 +728,12 @@ def main(argv=None):
             result = coverage(db, local)
         elif args.command == "query":
             result = query(db, local, args.topic)
+            if args.reference_vault is not None:
+                from .research_discovery import status
+
+                result["reference_discovery"] = status(args.reference_vault, args.topic)[
+                    "topics"
+                ].get(args.topic, {"status": "NO_REFERENCES_FOUND"})
         elif args.command == "scan":
             result = scan(db, local, Vault(args.source_vault), args.limit, args.fit)
         else:
