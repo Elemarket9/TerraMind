@@ -168,6 +168,7 @@ def policy_check(m, noncommercial=False):
             (
                 "terramind.online-research-",
                 "terramind.research-cycle-",
+                "terramind.coverage-",
                 "terramind.bio-lab-",
                 "terramind.bio-discovery.",
                 "terramind.planet-",

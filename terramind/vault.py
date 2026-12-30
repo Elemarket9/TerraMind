@@ -198,6 +198,11 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if value.get("schema") in ("terramind.coverage-plan.v1", "terramind.coverage-report.v1"):
+            from .coverage import validate
+
+            validate(value)
+            return
         if value.get("schema") in (
             "terramind.sentinel-raster.v1",
             "terramind.sentinel-raster-analysis.v1",
@@ -754,6 +759,11 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value["schema"] in ("terramind.coverage-plan.v1", "terramind.coverage-report.v1"):
+            from .coverage import blob_refs
+
+            yield from blob_refs(value)
+            return
         if value.get("schema") in (
             "terramind.sentinel-raster.v1",
             "terramind.sentinel-raster-analysis.v1",
@@ -920,6 +930,11 @@ class Vault:
             size = self.verify_blob(ref)
             if manifest["schema"] == "terramind.acquisition.v1" and size != manifest["byte_size"]:
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"] in ("terramind.coverage-plan.v1", "terramind.coverage-report.v1"):
+            from .coverage import verify_links
+
+            verify_links(self, manifest)
+            return manifest
         if manifest["schema"] == "terramind.acquisition.v1" and any(
             key.startswith("sentinel_") for key in manifest
         ):

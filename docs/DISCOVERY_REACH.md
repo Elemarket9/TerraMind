@@ -92,3 +92,11 @@ PROPOSED, ACQUIRED, QUALITY_CHECKED, CANDIDATE_GENERATED, CHALLENGED or
 INDEPENDENTLY_REPRODUCED based on observed milestones. Do not market
 specification as implementation. Each phase ends when its specific evidence
 gates pass. There is no deadline and no claim of omniscience.
+
+### First executable coverage ledger
+
+The [coverage ledger](COVERAGE_LEDGER.md) implements frozen selections of
+verified archive receipts, separate evidence lanes and a gap-driven
+investigation queue. It tracks selected per-domain work rather than claiming
+complete scientific coverage. Independent scientific validation remains
+outside the ledger's authority.

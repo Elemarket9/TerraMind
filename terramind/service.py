@@ -604,6 +604,11 @@ def main(argv=None):
     parser.add_argument(
         "--dossier", action="store_true", help="Generate offline Discovery Dossier; no network"
     )
+    parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="Freeze and replay coverage of latest recorded research receipts; no network",
+    )
     parser.add_argument("--dossier-format", choices=("md", "json"), default="md")
     for flag, env, default in (
         ("poll", "TERRAMIND_POLL_SECONDS", 30),
@@ -635,6 +640,17 @@ def main(argv=None):
         print(
             json.dumps(m, indent=2) if a.metrics_format == "json" else dossier.render_prometheus(m),
             end="" if a.metrics_format == "prom" else "\n",
+        )
+        return 0
+    if a.coverage:
+        from . import coverage
+
+        plan = coverage.freeze(vault, coverage.latest_roots(vault))
+        report = coverage.run(vault, plan)
+        print(
+            json.dumps(
+                {"plan": plan, "report": report, **coverage.results(vault, report)}, indent=2
+            )
         )
         return 0
     if a.dossier:
