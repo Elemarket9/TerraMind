@@ -157,3 +157,9 @@ See [persistent knowledge and evidence learning](docs/KNOWLEDGE.md) for local sc
 ### Sentinel science
 
 See [Sentinel acquisition, measurement adapters and replay](docs/SENTINEL.md).
+
+### BARSACK reference discovery
+
+See [gap-directed public reference discovery](docs/REFERENCE_DISCOVERY.md) for
+independent evidence-source search, replayable reference pages and research
+coverage gaps. Reference metadata cannot establish clinical or scientific claims.

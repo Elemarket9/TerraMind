@@ -99,7 +99,33 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+  reference-discovery:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 150s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cpus: ${TERRAMIND_DISCOVERY_CPUS:-0.5}
+    mem_limit: ${TERRAMIND_DISCOVERY_MEMORY:-256m}
+    pids_limit: 32
+    entrypoint: ["python", "-m", "terramind.research_discovery"]
+    command: ["--vault", "/var/lib/terramind"]
+    healthcheck:
+      disable: true
+    volumes:
+      - reference-vault:/var/lib/terramind
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 volumes:
+  reference-vault:
   sentinel-vault:
   sky-vault:
   dream-vault:
