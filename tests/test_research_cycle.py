@@ -1,6 +1,7 @@
 """Exercise the real world validators; network fixtures are not discoveries."""
 
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -75,6 +76,14 @@ class ResearchCycleTests(unittest.TestCase):
         self.assertEqual(status["outcome"], "COMPLETE")
         self.assertEqual(len(status["candidate_catalogue"]), 1)
         self.assertEqual(len(status["candidate_catalogue"][0]["sources"]), 2)
+        self.assertEqual(
+            status["candidate_catalogue"][0]["evidence_kind"], "BIBLIOGRAPHIC_METADATA_ONLY"
+        )
+        evidence = status["evidence_summary"]
+        self.assertEqual(evidence["bibliographic_metadata_jobs"], 2)
+        self.assertEqual(evidence["decoded_observation_jobs"], 0)
+        self.assertEqual(evidence["recorded_campaigns_by_lane"], {"FIRST_PRINCIPLES": 1})
+        self.assertEqual(evidence["empirical_confirmation"], "NOT_ESTABLISHED_BY_THIS_CYCLE")
         self.assertEqual(cycle.status(self.v, first)["online"]["progress"], 1)
         self.assertEqual(cycle.replay(self.v, final), final)
         self.assertEqual(list(cycle.advance(self.v, plan)), [final])
@@ -111,6 +120,55 @@ class ResearchCycleTests(unittest.TestCase):
         self.assertFalse(status["complete"])
         self.assertEqual(status["failed_online_jobs"], 1)
         self.assertEqual(status["online"]["progress"], 1)
+
+    def test_independent_provider_progress_preserves_sparse_cycle_history(self):
+        plan = cycle.freeze(self.v, models=[MATH, PHYSICS], created_at=TS)
+        self.online_patch.stop()
+        real = online.advance
+
+        def fail_crossref(job, timeout, limit):
+            if job["provider"] == "crossref":
+                raise online.FetchError("http-429", True, 120)
+            return fixture(job, timeout, limit)
+
+        def throttled(vault, root, limit, attempts, timeout, byte_limit):
+            return real(vault, root, limit, attempts, timeout, byte_limit, fetcher=fail_crossref)
+
+        with patch.object(cycle.online, "advance", side_effect=throttled):
+            first = list(cycle.advance(self.v, plan, local_limit=2, online_limit=1))[-1]
+        # Resume an actual legacy prefix checkpoint with the new runner.
+        legacy_cycle = self.v.manifest(first)
+        legacy_online = self.v.manifest(legacy_cycle["online"])
+        legacy_online["schema"] = online.PROGRESS
+        legacy_ref = self.v.publish_manifest(legacy_online)
+        legacy_cycle["online"] = legacy_ref
+        legacy = self.v.publish_manifest(legacy_cycle)
+        self.assertEqual(cycle.replay(self.v, legacy), legacy)
+        with sqlite3.connect(self.v.root / "research-cycle.sqlite3") as db:
+            db.execute("UPDATE progress SET checkpoint=? WHERE plan=?", (legacy, plan))
+        with sqlite3.connect(self.v.root / "online-research.sqlite3") as db:
+            db.execute("UPDATE progress SET checkpoint=?", (legacy_ref,))
+        with patch.object(cycle.online, "advance", side_effect=throttled):
+            cp = list(cycle.advance(self.v, legacy, local_limit=0, online_limit=4))[-1]
+        status = cycle.status(self.v, cp)
+        self.assertEqual(status["evidence_summary"]["pending_online_jobs"], 1)
+        self.assertEqual(status["evidence_summary"]["bibliographic_metadata_jobs"], 2)
+        self.assertEqual(status["failed_online_jobs"], 1)
+        self.assertTrue(status["portfolio"]["complete"])
+        self.assertFalse(status["complete"])
+        self.assertEqual(cycle.replay(self.v, cp), cp)
+
+        with sqlite3.connect(self.v.root / "online-research.sqlite3") as db:
+            db.execute("UPDATE cooldown SET until=0")
+        self.online_patch.start()
+        end = list(cycle.advance(self.v, plan, local_limit=0, online_limit=4))[-1]
+        final = cycle.status(self.v, plan)
+        self.assertEqual(final["checkpoint"], end)
+        self.assertEqual(final["outcome"], "COMPLETE_WITH_SOURCE_FAILURES")
+        self.assertEqual(final["evidence_summary"]["pending_online_jobs"], 0)
+        self.assertEqual(final["evidence_summary"]["bibliographic_metadata_jobs"], 3)
+        self.assertEqual(cycle.status(self.v, cp), status)
+        self.assertEqual(cycle.replay(self.v, end), end)
 
     def test_private_replay_and_export_denied(self):
         plan = cycle.freeze(self.v, models=[MATH], created_at=TS)

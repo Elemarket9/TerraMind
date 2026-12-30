@@ -29,7 +29,9 @@ from .vault import canonical, IntegrityError
 PLAN = "terramind.online-research-plan.v1"
 STEP = "terramind.online-research-step.v1"
 PROGRESS = "terramind.online-research-progress.v1"
-SCHEMAS = (PLAN, STEP, PROGRESS)
+PROGRESS_V2 = "terramind.online-research-progress.v2"
+PROGRESS_SCHEMAS = (PROGRESS, PROGRESS_V2)
+SCHEMAS = (PLAN, STEP, *PROGRESS_SCHEMAS)
 CROSSREF = "https://api.crossref.org/works"
 DATACITE = "https://api.datacite.org/dois"
 PROVIDERS = ("crossref", "datacite")
@@ -196,7 +198,7 @@ def validate(value):
                 and value["attempts"] >= 1,
                 "Invalid failed online research result",
             )
-    elif kind == PROGRESS:
+    elif kind in PROGRESS_SCHEMAS:
         require(
             keys(value, "schema plan results")
             and address(value["plan"])
@@ -244,7 +246,7 @@ def freeze(vault, domains=None, providers=None, rows=5, ocean=None, created_at=N
 def manifest_refs(value):
     if value["schema"] == PLAN:
         return []
-    if value["schema"] == PROGRESS:
+    if value["schema"] in PROGRESS_SCHEMAS:
         return [value["plan"], *value["results"]]
     return [
         value["plan"],
@@ -389,12 +391,16 @@ def verify_links(vault, value):
             )
     else:
         require(len(value["results"]) <= len(plan["jobs"]), "Online checkpoint exceeds denominator")
+        previous = -1
         for n, ref in enumerate(value["results"]):
             result = _verified(vault, ref, STEP)
+            index = result["job_index"]
             require(
-                result["plan"] == value["plan"] and result["job_index"] == n,
+                result["plan"] == value["plan"]
+                and (index == n if value["schema"] == PROGRESS else index > previous),
                 "Online checkpoint result substitution or reorder",
             )
+            previous = index
 
 
 class FetchError(ValueError):
@@ -603,9 +609,23 @@ def _pace(db, provider, delay):
 def _read(vault, root):
     m = vault.manifest(root)
     if m["schema"] == PLAN:
-        return root, _verified(vault, root, PLAN), []
-    m = _verified(vault, root, PROGRESS)
-    return m["plan"], vault.manifest(m["plan"]), list(m["results"])
+        return root, _verified(vault, root, PLAN), {}
+    require(m["schema"] in PROGRESS_SCHEMAS, "Invalid online progress schema")
+    m = _verified(vault, root, m["schema"])
+    results = {vault.manifest(ref)["job_index"]: ref for ref in m["results"]}
+    return m["plan"], vault.manifest(m["plan"]), results
+
+
+def _extends(prior, current):
+    """The same immutable results must remain attached to their planned jobs."""
+    return all(current.get(index) == ref for index, ref in prior.items())
+
+
+def extends(vault, old, new):
+    """Recognize monotonic progress across both v1 prefix and v2 sparse manifests."""
+    old_plan, _, prior = _read(vault, old)
+    new_plan, _, current = _read(vault, new)
+    return old_plan == new_plan and _extends(prior, current)
 
 
 def advance(vault, root, limit=2, attempts=2, timeout=20, byte_limit=MAX_BYTES, fetcher=fetch):
@@ -623,22 +643,38 @@ def advance(vault, root, limit=2, attempts=2, timeout=20, byte_limit=MAX_BYTES, 
         if saved:
             saved_plan, _, current = _read(vault, saved[0])
             require(
-                saved_plan == plan_ref and current[: len(results)] == results[: len(current)],
+                saved_plan == plan_ref
+                and (_extends(current, results) or _extends(results, current)),
                 "Conflicting online checkpoint",
             )
-            if len(current) >= len(results):
+            if _extends(results, current):
                 root, results = saved[0], current
+
+        def save(ref):
+            with db:
+                db.execute(
+                    "INSERT INTO progress(plan,checkpoint) VALUES(?,?) ON CONFLICT(plan) DO UPDATE SET checkpoint=excluded.checkpoint",
+                    (plan_ref, ref),
+                )
+
+        # Preserve an imported, verified newer checkpoint even if no provider
+        # is currently eligible to advance it.
+        if results and (not saved or root != saved[0]):
+            save(root)
         if len(results) == len(plan["jobs"]):
             yield root
             return
-        for index in range(len(results), min(len(plan["jobs"]), len(results) + limit)):
-            job = plan["jobs"][index]
+        completed = 0
+        for index, job in enumerate(plan["jobs"]):
+            if completed >= limit:
+                break
+            if index in results:
+                continue
             provider = job["provider"]
-            # Never consume remaining planned jobs during an active long
-            # Retry-After cooldown. Resume the same frozen plan later.
+            # Skip (do not consume) this provider's jobs during long cooldown.
+            # Other providers must still be able to advance.
             if _cooldown(db, provider) > 5:
-                yield root
-                return
+                continue
             result = {
                 "schema": STEP,
                 "plan": plan_ref,
@@ -654,8 +690,7 @@ def advance(vault, root, limit=2, attempts=2, timeout=20, byte_limit=MAX_BYTES, 
                 delay = _cooldown(db, provider)
                 if delay > 5:
                     if trial == 0:
-                        yield root
-                        return
+                        break
                     result["error"] = "provider-cooldown"
                     break
                 if delay > 0:
@@ -696,21 +731,26 @@ def advance(vault, root, limit=2, attempts=2, timeout=20, byte_limit=MAX_BYTES, 
                 except (ValueError, RecursionError, ArithmeticError):
                     result["error"] = "response-validation-failed"
                 break
+            if result["attempts"] == 0:
+                continue
             validate(result)
             ref = vault.publish_manifest(result)
-            results.append(ref)
+            results[index] = ref
             checkpoint = vault.publish_manifest(
-                {"schema": PROGRESS, "plan": plan_ref, "results": list(results)}
+                {
+                    "schema": PROGRESS_V2,
+                    "plan": plan_ref,
+                    "results": [results[i] for i in sorted(results)],
+                }
             )
             # Commit pointer after immutable checkpoint publication. A crash
             # before this transaction may repeat one idempotent GET.
-            with db:
-                db.execute(
-                    "INSERT INTO progress(plan,checkpoint) VALUES(?,?) ON CONFLICT(plan) DO UPDATE SET checkpoint=excluded.checkpoint",
-                    (plan_ref, checkpoint),
-                )
+            save(checkpoint)
             root = checkpoint
+            completed += 1
             yield checkpoint
+        if not completed:
+            yield root
 
 
 def status(vault, root, latest=True):
@@ -728,14 +768,22 @@ def status(vault, root, latest=True):
             root = row[0]
     out = []
     for i, job in enumerate(plan["jobs"]):
-        result = vault.manifest(results[i]) if i < len(results) else None
+        result = vault.manifest(results[i]) if i in results else None
         out.append(
             {
                 **job,
                 "state": result["outcome"] if result else "PENDING",
                 "records": result["records"] if result else [],
                 "observation": result["observation"] if result else None,
-                "result": results[i] if result else None,
+                "acquisition": result["acquisition"] if result else None,
+                "evidence_kind": (
+                    "NONE"
+                    if not result or result["outcome"] != "COMPLETED"
+                    else "DECODED_OBSERVATIONS"
+                    if result["observation"] is not None
+                    else "BIBLIOGRAPHIC_METADATA_ONLY"
+                ),
+                "result": results.get(i),
                 "error": result["error"] if result else None,
             }
         )
@@ -751,5 +799,7 @@ def status(vault, root, latest=True):
 
 
 def replay(vault, root):
-    _verified(vault, root, PROGRESS)
+    schema = vault.manifest(root)["schema"]
+    require(schema in PROGRESS_SCHEMAS, "Invalid online progress schema")
+    _verified(vault, root, schema)
     return root

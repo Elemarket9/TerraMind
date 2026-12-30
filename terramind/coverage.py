@@ -161,11 +161,11 @@ def _expand(vault, roots):
     )
     result = set()
     for ref in sorted(set(roots)):
-        m = _manifest(vault, ref, ROOTS | {worlds.SUMMARY, online_research.PROGRESS})
+        m = _manifest(vault, ref, ROOTS | {worlds.SUMMARY, *online_research.PROGRESS_SCHEMAS})
         if m["schema"] == worlds.SUMMARY:
             vault.verify(ref)
             result.update(m["reports"])
-        elif m["schema"] == online_research.PROGRESS:
+        elif m["schema"] in online_research.PROGRESS_SCHEMAS:
             vault.verify(ref)
             result.update(m["results"])
         else:
