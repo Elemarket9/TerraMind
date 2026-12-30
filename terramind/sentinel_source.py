@@ -319,7 +319,8 @@ def retrieve(
         raise IntegrityError(
             "Unsupported Sentinel product byte signature; not a verified decoder input"
         )
-    return vault.publish_manifest(
+    return vault.publish_bounded_acquisition(
+        raw,
         {
             "schema": "terramind.acquisition.v1",
             "acquisition_id": uuid.uuid4().hex,
@@ -338,12 +339,13 @@ def retrieve(
             "last_modified": headers.get("last-modified", ""),
             "expected_sha256": expected_sha256,
             "byte_size": len(raw),
-            "sha256": vault.put(raw),
+            "sha256": sha,
             "sentinel_catalog_page": page,
             "sentinel_product_id": product,
             "sentinel_member": member,
             "sentinel_query": asdict(query),
-        }
+        },
+        max_total_bytes,
     )
 
 

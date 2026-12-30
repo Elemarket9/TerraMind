@@ -4,17 +4,17 @@ NASA CMR and CDSE are public metadata APIs. Archived response pages are evidence
 not observations or a guarantee of download entitlement.
 """
 
-from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
 import json
 import re
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import Request, HTTPRedirectHandler, build_opener
-import uuid
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .vault import Vault, canonical, IntegrityError
+from .vault import IntegrityError, Vault, canonical
 
 NASA = "https://cmr.earthdata.nasa.gov/search/granules.json"
 CDSE = "https://catalogue.dataspace.copernicus.eu/odata/v1/Products"
@@ -253,7 +253,11 @@ def parse_cdse(body):
             product_id = str(uuid.UUID(p["Id"]))
         except ValueError as exc:
             raise ValueError("Invalid CDSE product ID") from exc
-        content = p.get("ContentDate") or {}
+        content = p.get("ContentDate")
+        if content is None:
+            content = {}
+        elif not isinstance(content, dict):
+            raise ValueError("Malformed CDSE product ContentDate")
         out.append(
             {
                 "id": product_id,

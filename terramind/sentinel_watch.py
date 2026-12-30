@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .sentinel_source import CATALOG_LIMIT, COLLECTIONS, FetchError, Query, replay, search
-from .vault import IntegrityError, Vault
+from .vault import IntegrityError, Vault, VaultBusyError
 
 
 def utc_day(now):
@@ -103,7 +103,10 @@ def advance(
     stop_requested=lambda: False,
     pace=time.sleep,
 ):
-    now = time.time() if now is None else now
+    # Explicit timestamps make tests deterministic; production cooldowns are
+    # measured from the response, not from the beginning of a long scan.
+    clock = time.time if now is None else lambda: now
+    now = clock()
     if not (1 <= limit <= 50 and CATALOG_LIMIT * 2 <= max_bytes and 1 <= timeout <= 120):
         raise ValueError("Invalid Sentinel service bounds")
     with locked(vault), database(vault) as db:
@@ -140,6 +143,7 @@ def advance(
                 if any(verified[k] != r[k] for k in ("count", "more", "catalog_only")):
                     raise IntegrityError("Catalogue replay mismatch")
             except FetchError as exc:
+                failed_at = clock()
                 attempts = row["attempts"] + 1
                 delay = max(900, min(86400, 900 * 2 ** min(attempts, 6)), exc.retry_after)
                 with db:
@@ -153,17 +157,26 @@ def advance(
                             "INSERT OR REPLACE INTO result VALUES(?,?,?,?,?,?,?)",
                             (q.lane, q.start, q.end, None, None, None, exc.code),
                         )
-                        _next_day(db, q, now, delay)
+                        _next_day(db, q, failed_at, delay)
                     else:
                         db.execute(
                             "UPDATE lane SET attempts=?, due=?, state='DEFERRED', reason=? WHERE name=?",
-                            (attempts, now + delay, exc.code, q.lane),
+                            (attempts, failed_at + delay, exc.code, q.lane),
                         )
                     if exc.code == "http-429":
-                        db.execute("UPDATE provider SET due=? WHERE id=1", (now + delay,))
+                        db.execute("UPDATE provider SET due=? WHERE id=1", (failed_at + delay,))
                 outcomes.append({"lane": q.lane, "error": exc.code})
                 if exc.code == "http-429":
                     break
+            except VaultBusyError:
+                # A local concurrent writer is not a malformed provider page.
+                # Preserve the lane and retry without consuming its source budget.
+                with db:
+                    db.execute(
+                        "UPDATE lane SET due=?, state='DEFERRED', reason='vault-busy' WHERE name=?",
+                        (clock() + 60, q.lane),
+                    )
+                outcomes.append({"lane": q.lane, "error": "vault-busy"})
             except (ValueError, IntegrityError):
                 # A malformed response is neither a valid result nor a retry storm.
                 with db:
@@ -178,7 +191,7 @@ def advance(
                         "INSERT OR REPLACE INTO result VALUES(?,?,?,?,?,?,?)",
                         (q.lane, q.start, q.end, r["page"], r["count"], int(r["more"]), None),
                     )
-                    _next_day(db, q, now, 3600)
+                    _next_day(db, q, clock(), 3600)
                 outcomes.append({"lane": q.lane, **r})
             # Provider pacing; never ship hidden rapid retries
             pace(2)

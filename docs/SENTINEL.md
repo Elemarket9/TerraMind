@@ -45,7 +45,11 @@ operator-provided **CDSE_ACCESS_TOKEN** environment variable from a free
 Copernicus account. Do not put credentials into the code, URL, or command line.
 Large products need an exact provider member path or a previously authorized
 calibrated local export. Downloads are size-bounded and explicit; no system
-automatically downloads every product. Unsupported raw products fail closed.
+automatically downloads every product. The product archive cap is checked again
+under the Vault writer lock before publishing the bytes and manifest, preventing
+concurrent downloads from overshooting that commit limit. Local writer contention
+retries without blocking a catalogue lane, and malformed provider pages are isolated.
+Unsupported raw products fail closed.
 
 ```sh
 terramind-sentinel --vault ./sentinel-vault catalog-replay --lane s2 --start 2026-12-26T00:00:00Z --end 2026-12-27T00:00:00Z PAGE
