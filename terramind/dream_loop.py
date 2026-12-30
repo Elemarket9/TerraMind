@@ -505,6 +505,17 @@ def main(argv=None):
     p.add_argument("--reference-vault", type=Path)
     p.add_argument("--preclinical-vault", type=Path)
     p.add_argument("--preclinical-report")
+    p.add_argument("--factorial-vault", type=Path)
+    p.add_argument("--factorial-report")
+    p.add_argument(
+        "--factorial-source",
+        type=Path,
+        help="Run the bounded registered measured factorial experiment",
+    )
+    p.add_argument(
+        "--factorial-measurements", type=Path, help="Pinned canonical measurement table (optional)"
+    )
+
     p.add_argument("--import-vault", type=Path)
     p.add_argument("--import-portfolio")
     a = p.parse_args(argv)
@@ -523,6 +534,33 @@ def main(argv=None):
         and (a.preclinical_report is None or a.lab_report),
         "Preclinical evidence requires both arguments and --lab-report",
     )
+    if a.factorial_source is not None:
+        require(
+            a.factorial_vault is not None
+            and a.factorial_report is None
+            and not (a.lab_report or a.lab_backfill or a.status or a.verify or a.import_vault)
+            and a.preclinical_report is None
+            and a.rounds in (0, 1),
+            "Factorial source runs one frozen experiment in its own vault",
+        )
+        os.umask(0o077)
+        from . import factorial_evidence
+
+        print(
+            json.dumps(
+                factorial_evidence.run_reference(
+                    Vault(a.factorial_vault), a.factorial_source, a.factorial_measurements
+                ),
+                indent=2,
+            )
+        )
+        return 0
+    require(
+        bool(a.factorial_vault) == bool(a.factorial_report)
+        and (a.factorial_report is None or a.lab_report)
+        and a.factorial_measurements is None,
+        "Factorial evidence requires both arguments and --lab-report or a registered source",
+    )
     os.umask(0o077)
     a.vault.mkdir(mode=0o700, parents=True, exist_ok=True)
     if a.lab_backfill:
@@ -540,6 +578,8 @@ def main(argv=None):
                     rerun=a.verify,
                     preclinical_root=a.preclinical_vault,
                     preclinical_report=a.preclinical_report,
+                    factorial_root=a.factorial_vault,
+                    factorial_report=a.factorial_report,
                 ),
                 indent=2,
             )

@@ -162,6 +162,8 @@ def policy_check(m, noncommercial=False):
     ) or m["schema"] in (
         "terramind.reference-discovery.v1",
         "terramind.preclinical-evidence-benchmark.v1",
+        "terramind.reference-factorial-proposal.v1",
+        "terramind.reference-factorial-report.v1",
     ):
         raise ValueError("Research references are local-only pending source-rights review")
     if m["schema"].startswith("terramind.sentinel-") or "sentinel_catalog_page" in m:

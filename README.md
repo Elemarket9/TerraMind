@@ -133,6 +133,15 @@ experiments; duplicate hypotheses do not count as progress. Each isolated
 laboratory has its own durable frontier, replayable evidence and budget.
 
 
+### Measured environmental factorial lab
+
+The [measured factorial evidence lab](docs/FACTORIAL_EVIDENCE.md) freezes
+DREAM hypotheses from a published plant reference experiment, then CHALLENGER
+compares measured control, single-factor and combined arms on a disjoint
+cross-population holdout. It accounts for repeated readings within each plant,
+compares an additive control baseline, corrects multiple comparisons, and
+retains failures. Environmental interactions are not therapeutic findings.
+
 ### Virtual Preclinical Lab
 
 The [preclinical evidence benchmark](docs/PRECLINICAL_EVIDENCE.md) adds a separate,
