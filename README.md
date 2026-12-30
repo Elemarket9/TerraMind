@@ -149,3 +149,11 @@ imputation, and checks candidates against frozen and adaptive baselines. The
 autonomous empirical service screens the pilot buoy in addition to coastal,
 seismic and biodiversity sources. Realtime readings and later same-buoy
 measurements do not establish independent real-world discovery.
+
+### Research coverage ledger
+
+The [coverage ledger](docs/COVERAGE_LEDGER.md) replays selected research
+receipts, separates metadata, formal checks, simulations, and empirical
+observations, preserves blind spots, and generates a bounded investigation
+queue. Run `python -m terramind.service --vault /path/to/vault --coverage`
+to review the latest recorded service receipts.
