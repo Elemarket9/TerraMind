@@ -117,3 +117,62 @@ Live run on 30 December 2026:
 
 These receipt addresses refer to the development Vault, not bundled repository
 fixtures. Run the commands locally to obtain and replay current provider data.
+
+## Phase 3: context-preserving dataset discovery
+
+Previously, a question such as a relationship between ocean temperature and
+salinity was split into separate registry lookups. This can lose the relationship
+being investigated. For neutral environmental and astronomical observation
+questions in scope, new version 3 plans additionally:
+
+- preserve the combined candidate terms in a literal, bounded Crossref
+  bibliographic query (without duplicating an existing identical request);
+- search DataCite for registered dataset DOI metadata requiring the combined
+  terms in the title, using its fixed public API;
+- distinguish complete title-context matches from partial-context leads;
+- retain each returned record, original bytes, DOI, publication year, query,
+  and receipt; reject invalid or duplicate rows and inconsistent result counts.
+
+An unfamiliar entity or relationship is not declared impossible merely because
+a provider returns no match. The new lane is observational and metadata-only:
+no clinical or operational experimentation, external deposit URL traversal,
+or automatic download of unknown data. Dataset DOI records and titles may
+refer to different versions of the same study, so their count is not a count
+of independent observations. No underlying measurement, causal claim, or
+scientific conclusion is verified by this step. Existing v1/v2 plans and
+receipts keep their original replay semantics.
+
+```sh
+PLAN=$(terramind --vault ./question-evidence question-plan "How does precipitation affect soil moisture?")
+terramind --vault ./question-evidence question-investigate "$PLAN" --follow
+terramind --vault ./question-evidence question-status "$PLAN"
+```
+
+The frozen investigation reports `dataset_state`, `dataset_leads` and
+`contextual_literature_leads`. These distinguish an absent archived response,
+failed source validation, a provider's no-match result, and unverified metadata
+leads. A claim-specific, measurement-bound method still has to be registered
+and independently challenged before any discovery can be claimed. Reference
+for the DataCite query contract:
+<https://support.datacite.org/docs/queries>.
+
+Final implementation checks on 30 December 2026:
+
+- "Compare sea level and coastal flooding": all ten source jobs completed;
+  five DataCite DOI records matched all title terms (including compound
+  sea-level), but all five shared one title. Five contextual Crossref records
+  also returned. Investigation report:
+  `7d8eeb6c0bf96ce171d932cf29205a909a99ef5150e3e111e5fbb08ae4c04196`.
+- "How does ocean temperature affect marine heatwaves?": nine of ten source
+  jobs completed; DataCite transport failed after retries and no response was
+  archived. Other sources finished; the report explicitly retained this
+  evidence gap. Investigation report:
+  `3e6ebc4426b4d9df2069eac946db457f71800b4f34611426e29f53757e2b1f74`.
+- Re-indexing original source bytes from an earlier development run on
+  "How does precipitation affect soil moisture?" with the final code produced
+  five complete title-context matches across three distinct titles and five
+  contextual Crossref records. Report:
+  `10846780d904d22890bfd119024b1a00381cbf96dff963f15096fadf21fd4aca`.
+
+Separate offline CLI commands reproduced these reports. These are acquisition
+results, not validated underlying datasets or new scientific findings.

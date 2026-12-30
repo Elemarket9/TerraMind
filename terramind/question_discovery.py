@@ -212,6 +212,40 @@ def _report(vault, snapshot_ref, *, publish):
         if design
         else "No claim-specific experiment or scientific discovery established.",
     }
+    if plan["schema"] == sources.PLAN_V3:
+        # Only replayed receipts enter the frozen report. A match is not a
+        # measured dataset or a successful scientific experiment.
+        context = next(job["term"] for job in plan["jobs"] if job["provider"] == sources.DATASET)
+        dataset_receipts = [
+            (ref, job, receipt)
+            for ref, job, receipt in evidence
+            if job["provider"] == sources.DATASET
+        ]
+        out["dataset_leads"] = [
+            {"receipt": ref, "query": job["term"], "records": receipt["records"]}
+            for ref, job, receipt in dataset_receipts
+            if receipt["error"] is None
+        ]
+        out["contextual_literature_leads"] = [
+            {"receipt": ref, "query": job["term"], "records": receipt["records"]}
+            for ref, job, receipt in evidence
+            if job["provider"] == "crossref" and job["term"] == context and receipt["error"] is None
+        ]
+        if not dataset_receipts:
+            out["dataset_state"] = "NO_ARCHIVED_RESPONSE"
+        elif dataset_receipts[0][2]["error"] is not None:
+            out["dataset_state"] = "SOURCE_VALIDATION_FAILED"
+        elif not dataset_receipts[0][2]["records"]:
+            out["dataset_state"] = "NO_MATCH_IN_THIS_QUERY"
+        else:
+            out["dataset_state"] = "UNVERIFIED_METADATA_LEADS"
+        out["dataset_unique_title_count"] = len(
+            {row["title"].casefold() for lead in out["dataset_leads"] for row in lead["records"]}
+        )
+        out["dataset_scope"] = (
+            "Dataset metadata only; DOI versions may not be independent; "
+            "no measurement or relationship verified."
+        )
     if design:
         from .question_challenger import evaluate
 

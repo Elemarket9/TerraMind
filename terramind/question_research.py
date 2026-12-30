@@ -24,19 +24,22 @@ from urllib.request import Request, build_opener
 from . import health_question as health
 from .catalog import NoRedirect, utc
 from .health_question import BLOCK
-from .online_research import FetchError, retry_seconds
+from .online_research import FetchError, metadata_records, retry_seconds
 from .vault import IntegrityError, canonical, digest
 
 PLAN = "terramind.question-plan.v1"
 RECEIPT = "terramind.question-receipt.v1"
 PLAN_V2 = "terramind.question-plan.v2"
 RECEIPT_V2 = "terramind.question-receipt.v2"
+PLAN_V3 = "terramind.question-plan.v3"
+RECEIPT_V3 = "terramind.question-receipt.v3"
 MAX_BYTES = 2 * 1024**2
 MAX_TOTAL_BYTES = 512 * 1024**2
 MAX_ATTEMPTS = 3
 PROVIDERS = ("crossref", "gbif", "openfda", "medlineplus")
 NASA = "nasa_exoplanet"
-ALL_PROVIDERS = (*PROVIDERS, NASA)
+DATASET = "datacite"
+ALL_PROVIDERS = (*PROVIDERS, NASA, DATASET)
 MAX_JOBS = 4 * len(ALL_PROVIDERS)
 NASA_ROW_LIMIT = 64
 NASA_FIELDS = (
@@ -71,6 +74,20 @@ ASTRO_DESIGNATION = re.compile(
     r"[- ]?[0-9][a-z0-9.-]*(?: [a-z0-9.-]+)*"
 )
 
+# A neutral observational-data lane. No biomedical, engineering or security
+# experiment is inferred from metadata. Unknown domains keep the existing lane.
+OBSERVATION_CUE = re.compile(
+    r"\b(?:ocean|sea surface|sea level|precipitation|rainfall|weather|climate|"
+    r"glaciers?|river|land cover|biodiversity|ecology|astronomy|exoplanets?|"
+    r"orbital periods?|stellar photometry|earthquakes?)\b"
+)
+EXCLUDED_CONTEXT = re.compile(
+    r"\b(?:disease|diseases|virus|viral|pathogen|pathogens|malaria|hiv|"
+    r"cancer|drug|drugs|medicine|medical|therapeutic|therapy|clinical|"
+    r"cure|cures|treat|treatment|toxins?|poisons?|mutations?|genetic|"
+    r"hack|hacking|cyber|exploit|weapon|weapons|missile|attack|target)\b"
+)
+DATASET_QUERY_WORD = r"[a-z0-9]+(?:[-.][a-z0-9]+)*"
 ROW_LIMIT = 5
 SCOPE = (
     "Source acquisition and candidate identity only; bibliographic metadata, "
@@ -178,9 +195,68 @@ def candidates(question):
     return spans
 
 
+def _dataset_term(question, terms):
+    """Preserve context across entities without treating it as a new fact."""
+    if not OBSERVATION_CUE.search(question.lower()) or EXCLUDED_CONTEXT.search(question.lower()):
+        return None
+    if _astro_terms(question, terms) and not re.search(r"\b(?:data|datasets?)\b", question.lower()):
+        # Keep the existing astronomy method's source plan unchanged unless
+        # the question explicitly seeks additional dataset leads.
+        return None
+    term = " ".join(terms)
+    # Remove request boilerplate only from this additional source query; the
+    # original question and candidate list stay frozen for reproducibility.
+    words = [
+        w
+        for w in term.split()
+        if w
+        not in {
+            "data",
+            "dataset",
+            "datasets",
+            "measurements",
+            "observations",
+            "pattern",
+            "patterns",
+        }
+    ]
+    query = " ".join(dict.fromkeys(words))
+    return query if OBSERVATION_CUE.search(query) else None
+
+
 def request_spec(provider, term):
-    if provider not in ALL_PROVIDERS or not re.fullmatch(
-        r"[a-z0-9]+(?:[-.][a-z0-9]+)*(?: [a-z0-9]+(?:[-.][a-z0-9]+)*){0,5}", term
+    if provider == DATASET:
+        if (
+            not re.fullmatch(DATASET_QUERY_WORD + r"(?: " + DATASET_QUERY_WORD + r"){0,23}", term)
+            or not OBSERVATION_CUE.search(term)
+            or EXCLUDED_CONTEXT.search(term)
+            or any(w in UNSAFE for w in term.split())
+        ):
+            raise ValueError("Unapproved observational dataset query")
+        # Each term is literal and required. No user-controlled field names,
+        # boolean operators, wildcard syntax, or external destinations.
+        clauses = " AND ".join(f'"{word}"' for word in term.split())
+        url = "https://api.datacite.org/dois?" + urlencode(
+            {
+                "query": f"titles.title:({clauses}) AND types.resourceTypeGeneral:Dataset",
+                "page[size]": ROW_LIMIT,
+            }
+        )
+        return {"provider": DATASET, "term": term, "url": url, "kind": "DATASET_METADATA"}
+    # A neutral context query may contain more words than a single entity.
+    # All other providers retain their original short-phrase grammar.
+    context_query = (
+        provider == "crossref"
+        and re.fullmatch(DATASET_QUERY_WORD + r"(?: " + DATASET_QUERY_WORD + r"){0,23}", term)
+        and OBSERVATION_CUE.search(term)
+        and not EXCLUDED_CONTEXT.search(term)
+        and not any(w in UNSAFE for w in term.split())
+    )
+    if provider not in ALL_PROVIDERS or (
+        not context_query
+        and not re.fullmatch(
+            r"[a-z0-9]+(?:[-.][a-z0-9]+)*(?: [a-z0-9]+(?:[-.][a-z0-9]+)*){0,5}", term
+        )
     ):
         raise ValueError("Unapproved question source or candidate")
     if provider == NASA:
@@ -253,9 +329,18 @@ def _plan(question, created_at, schema=None):
                     continue
             jobs.append(request_spec(provider, t))
     astro_terms = _astro_terms(question, terms)
+    dataset_term = _dataset_term(question, terms)
     if schema is None:
-        schema = PLAN_V2 if astro_terms else PLAN
-    if schema == PLAN_V2:
+        schema = PLAN_V3 if dataset_term else PLAN_V2 if astro_terms else PLAN
+    if schema == PLAN_V3:
+        if dataset_term is None:
+            raise IntegrityError("V3 question requires a scoped observational dataset query")
+        jobs.extend(request_spec(NASA, t) for t in astro_terms)
+        context_job = request_spec("crossref", dataset_term)
+        if context_job not in jobs:
+            jobs.append(context_job)
+        jobs.append(request_spec(DATASET, dataset_term))
+    elif schema == PLAN_V2:
         if not astro_terms:
             raise IntegrityError("V2 question requires a scoped astronomy lookup")
         jobs.extend(request_spec(NASA, t) for t in astro_terms)
@@ -276,7 +361,7 @@ def freeze(vault, question):
 
 def load_plan(vault, ref):
     p = json.loads(vault.get(ref))
-    if not isinstance(p, dict) or p.get("schema") not in (PLAN, PLAN_V2):
+    if not isinstance(p, dict) or p.get("schema") not in (PLAN, PLAN_V2, PLAN_V3):
         raise IntegrityError("Invalid question plan")
     try:
         ts = datetime.fromisoformat(p["created_at"])
@@ -400,6 +485,60 @@ def parse(spec, body):
         raise IntegrityError("Source payload exceeds bound")
     if spec["provider"] == NASA:
         return _parse_nasa(spec, body)
+    if spec["provider"] == DATASET:
+        records = metadata_records(DATASET, body, ROW_LIMIT)
+        # Unlike broad browsing, an archived question must account for every
+        # returned row. Missing identities, duplicate DOI rows and conflicting
+        # counts cannot turn into a clean no-match or a truncated success.
+        payload = json.loads(body)
+        rows = payload["data"]
+        meta = payload.get("meta")
+        if len(rows) != len(records):
+            raise IntegrityError(
+                "DataCite response contained invalid or duplicate dataset identities"
+            )
+        if meta is not None and (
+            not isinstance(meta, dict)
+            or type(meta.get("total")) is not int
+            or meta["total"] < len(rows)
+            or (not rows and meta["total"] != 0)
+        ):
+            raise IntegrityError("DataCite result count contradicts its rows")
+        for raw_row, row in zip(rows, records):
+            if (
+                raw_row.get("type") != "dois"
+                or not isinstance(raw_row.get("id"), str)
+                or raw_row["id"].casefold() != row["doi"]
+            ):
+                raise IntegrityError("DataCite resource identity mismatch")
+        query_terms = set(spec["term"].split())
+        leads = []
+        for row in records:
+            title = health.plain(row["title"], 512)
+            if not title:
+                raise IntegrityError("DataCite title had no usable plain text")
+            # Compound words in titles ("sea-level", "soil-moisture") can
+            # satisfy their separate lexical tokens, never infer synonyms or
+            # scientific equivalence. Keep the original whole token as well.
+            title_terms = set(WORD.findall(title.lower()))
+            title_terms.update(part for token in tuple(title_terms) for part in token.split("-"))
+            matched = title_terms & query_terms
+            missing = query_terms - matched
+            leads.append(
+                {
+                    "identity": row["doi"],
+                    "title": title,
+                    "names": [],
+                    "kind": spec["kind"],
+                    "match": "TITLE_CONTEXT_MATCH" if not missing else "PARTIAL_CONTEXT_LEAD",
+                    "publication_year": row["year"],
+                    "matched_title_terms": sorted(matched),
+                    "missing_title_terms": sorted(missing),
+                }
+            )
+        # Both complete and partial context are metadata leads, not evidence.
+        # Sort without deleting any indexed record or following its deposit URL.
+        return sorted(leads, key=lambda row: (len(row["missing_title_terms"]), row["identity"]))
     if spec["provider"] == "medlineplus":
         try:
             parsed = health.parse(health.spec_for(spec["term"]), body)
@@ -678,7 +817,11 @@ def _receipt(vault, plan, index, acquisition):
     except (ValueError, RecursionError):
         records, error = [], "source-validation-failed"
     return {
-        "schema": RECEIPT_V2 if spec["provider"] == NASA else RECEIPT,
+        "schema": RECEIPT_V3
+        if spec["provider"] == DATASET
+        else RECEIPT_V2
+        if spec["provider"] == NASA
+        else RECEIPT,
         "plan": plan,
         "job_index": index,
         "acquisition": acquisition,
@@ -689,7 +832,7 @@ def _receipt(vault, plan, index, acquisition):
 
 def replay(vault, ref):
     r = json.loads(vault.get(ref))
-    if not isinstance(r, dict) or r.get("schema") not in (RECEIPT, RECEIPT_V2):
+    if not isinstance(r, dict) or r.get("schema") not in (RECEIPT, RECEIPT_V2, RECEIPT_V3):
         raise IntegrityError("Invalid question receipt")
     rebuilt = _receipt(vault, r["plan"], r["job_index"], r["acquisition"])
     if digest(canonical(rebuilt)) != ref:
@@ -931,8 +1074,18 @@ def status(vault, ref, db=None):
         + (
             " NASA default literature-catalogue parameter values are not independent raw observations;"
             " catalogue parameters can be model-derived and are not independent Kepler-law validation."
-            if p["schema"] == PLAN_V2
+            if any(j["provider"] == NASA for j in p["jobs"])
             else ""
         ),
         "scientific_verdict": "INSUFFICIENT_EVIDENCE_FOR_RELATIONSHIP",
+        **(
+            {
+                "dataset_search": {
+                    "scope": "Registry metadata leads only; underlying measurements not acquired or validated. DOI versions may refer to the same dataset.",
+                    "jobs": [r for r in results if r["provider"] == DATASET],
+                }
+            }
+            if p["schema"] == PLAN_V3
+            else {}
+        ),
     }
