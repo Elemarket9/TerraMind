@@ -157,7 +157,8 @@ def manifest_dependencies(m):
 
 def policy_check(m, noncommercial=False):
     if (
-        m.get("processing_level") == "reference-discovery-only"
+        m.get("processing_level")
+        in ("reference-discovery-only", "public-health-aggregate-estimates")
         or m["schema"] == "terramind.reference-discovery.v1"
     ):
         raise ValueError("Research references are local-only pending source-rights review")
