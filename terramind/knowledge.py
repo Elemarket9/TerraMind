@@ -8,14 +8,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sqlite3
 import time
 from contextlib import closing
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from fractions import Fraction
-from itertools import islice, pairwise
+from heapq import nsmallest
+from itertools import pairwise
 from pathlib import Path
 from statistics import fmean
 
@@ -36,6 +38,8 @@ MODEL_SCHEMA = "terramind.knowledge-forecast.v1"
 MAX_ROWS = 20000
 MIN_PAIRS = 100
 MAX_BATCH = 32
+SCAN_PATH_LIMIT = 4096
+MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 # Coverage is for explicit research competencies, not a count of everything known.
 DOMAINS = {
     "astronomy": ("solar_activity", "orbital_model", "cosmic_observations"),
@@ -94,6 +98,10 @@ def open_db(root):
           series TEXT NOT NULL, test_start INTEGER, test_end INTEGER, verdict TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS model_intervals ON models(series, test_start, test_end);
+        CREATE TABLE IF NOT EXISTS scan_cursor (
+          source_root TEXT NOT NULL, mode TEXT NOT NULL, after_ref TEXT NOT NULL,
+          PRIMARY KEY(source_root, mode)
+        );
         CREATE TABLE IF NOT EXISTS scan_failures (
           source_ref TEXT NOT NULL, operation TEXT NOT NULL, attempts INTEGER NOT NULL,
           due REAL NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(source_ref, operation)
@@ -196,10 +204,8 @@ def learn(db, local, source, ref):
             "INSERT OR IGNORE INTO receipts VALUES(?,?,?,?,?,?)",
             (ref, addr, result["topic"], result["lane"], result["source_key"], result["verdict"]),
         )
-        previous = db.execute(
-            "SELECT receipt_ref FROM receipts WHERE source_ref=?", (ref,)
-        ).fetchone()
-        if previous["receipt_ref"] != addr:
+        previous = db.execute("SELECT * FROM receipts WHERE source_ref=?", (ref,)).fetchone()
+        if previous["receipt_ref"] != addr or _checked_receipt(local, previous) != result:
             raise IntegrityError("Indexed receipt differs from independent replay")
     return addr
 
@@ -207,7 +213,10 @@ def learn(db, local, source, ref):
 def _bounded_value(raw):
     if not isinstance(raw, str) or len(raw) > 32:
         raise IntegrityError("Invalid observation number")
-    v = Decimal(raw)
+    try:
+        v = Decimal(raw)
+    except InvalidOperation as exc:
+        raise IntegrityError("Invalid observation number") from exc
     if not v.is_finite() or abs(v) > 10**9 or not -12 <= v.as_tuple().exponent <= 12:
         raise IntegrityError("Observation outside numerical learning bounds")
     return Fraction(v)
@@ -376,15 +385,25 @@ def train(db, local, source, ref):
     test_start = start + (stop - start) * 4 // 5 + 1
     with db:
         db.execute("BEGIN IMMEDIATE")
-        prior = db.execute("SELECT model_ref FROM models WHERE source_ref=?", (ref,)).fetchone()
+        # The SQLite index is derived state, not authorization to reuse a
+        # holdout. Verify receipt-bound interval metadata before any fit.
+        prior = None
+        overlap = False
+        for row in db.execute("SELECT * FROM models"):
+            model = _checked_model(local, row)
+            if model["source_ref"] == ref:
+                prior = row["model_ref"]
+            if (
+                model["series"] == series
+                and model["verdict"] != "INSUFFICIENT_EVIDENCE"
+                and model["test_start"] <= stop
+                and model["test_end"] >= test_start
+            ):
+                overlap = True
         if prior:
-            if local.get(prior["model_ref"]) != canonical(_forecast(ref, data)):
+            if local.get(prior) != canonical(_forecast(ref, data)):
                 raise IntegrityError("Stored fit does not reproduce")
-            return prior["model_ref"]
-        overlap = db.execute(
-            "SELECT 1 FROM models WHERE series=? AND verdict!='INSUFFICIENT_EVIDENCE' AND test_start<=? AND test_end>=?",
-            (series, stop, test_start),
-        ).fetchone()
+            return prior
         if overlap:
             raise IntegrityError(
                 "Holdout interval overlaps prior tested evidence; cannot establish new validation"
@@ -405,12 +424,63 @@ def train(db, local, source, ref):
     return addr
 
 
-def scan(db, local, source, limit=8, fit=False):
-    """Read a bounded batch of previously unindexed local scientific artifacts.
+def _manifest_page(source, after, limit):
+    """Ordered hash-prefix traversal; bounded memory and a persistent cursor.
 
-    Each report remains source-replay gated. Failed reports back off independently,
-    and no file contents are executed. Operators can explicitly retry a source.
+    At completion the cursor wraps, so newly inserted earlier hashes are
+    discoverable. Unlike a fixed first-N glob, later shards cannot starve.
     """
+    if after and not re.fullmatch(r"[0-9a-f]{64}", after):
+        raise IntegrityError("Invalid scan cursor")
+    start = int(after[:2], 16) if after else 0
+    paths = []
+    for shard_id in range(start, 256):
+        shard = f"{shard_id:02x}"
+        directory = source.root / "manifests" / shard
+        if directory.is_symlink():
+            continue
+        try:
+            entries = (
+                p
+                for p in directory.iterdir()
+                if re.fullmatch(r"[0-9a-f]{62}", p.name) and shard + p.name > after
+            )
+            paths.extend(nsmallest(limit - len(paths), entries, key=lambda p: p.name))
+        except FileNotFoundError:
+            continue
+        if len(paths) >= limit:
+            break
+    return paths
+
+
+def _save_cursor(db, root, mode, cursor):
+    with db:
+        db.execute("INSERT OR REPLACE INTO scan_cursor VALUES(?,?,?)", (root, mode, cursor))
+
+
+def _scan_failed(db, ref, op, failure, exc):
+    attempts = 1 if failure is None else failure["attempts"] + 1
+    reason = type(exc).__name__
+    with db:
+        db.execute(
+            "INSERT OR REPLACE INTO scan_failures VALUES(?,?,?,?,?)",
+            (ref, op, attempts, time.time() + 60 * 2**attempts, reason),
+        )
+    return {"source": ref, "operation": op, "error": reason}
+
+
+def _failure(db, ref, op):
+    return db.execute(
+        "SELECT * FROM scan_failures WHERE source_ref=? AND operation=?", (ref, op)
+    ).fetchone()
+
+
+def _deferred(failure):
+    return failure and (failure["attempts"] >= 3 or failure["due"] > time.time())
+
+
+def scan(db, local, source, limit=8, fit=False):
+    """Resume bounded discovery and isolate per-source failures."""
     if type(limit) is not int or not 1 <= limit <= MAX_BATCH:
         raise ValueError("Invalid learning batch")
     supported = {
@@ -421,37 +491,61 @@ def scan(db, local, source, limit=8, fit=False):
         ocean_observations.SCHEMA,
     }
     trainable = supported - {worlds.REPORT, live_empirical.SCHEMA}
+    root = str(source.root.resolve())
+    mode = "fit" if fit else "learn"
+    cursor = db.execute(
+        "SELECT after_ref FROM scan_cursor WHERE source_root=? AND mode=?", (root, mode)
+    ).fetchone()
+    after = cursor["after_ref"] if cursor else ""
+    page = _manifest_page(source, after, SCAN_PATH_LIMIT)
     results = []
     scanned = 0
-    for path in sorted(islice(source.root.joinpath("manifests").glob("*/*"), 100001)):
-        scanned += 1
-        if scanned > 100000 or len(results) >= limit:
+    for path in page:
+        if len(results) >= limit:
             break
         ref = path.parent.name + path.name
-        if path.is_symlink() or not path.is_file() or not re.fullmatch(r"[0-9a-f]{64}", ref):
+        scanned += 1
+        after = ref
+        failure = _failure(db, ref, "inspect")
+        if _deferred(failure):
             continue
-        if path.stat().st_size > 8 * 1024 * 1024:
-            continue
-        # Identify schemas without executing or importing content-selected code.
         try:
-            raw = json.loads(path.read_bytes())
-            schema = raw.get("schema") if isinstance(raw, dict) else None
-        except (OSError, ValueError):
+            # Race-safe bounded read; do not follow a filesystem symlink.
+            if path.is_symlink() or not path.is_file():
+                continue
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            with os.fdopen(fd, "rb") as handle:
+                raw_bytes = handle.read(MAX_MANIFEST_BYTES + 1)
+            if len(raw_bytes) > MAX_MANIFEST_BYTES:
+                raise IntegrityError("Manifest exceeds scan input budget")
+            raw = json.loads(raw_bytes)
+            if not isinstance(raw, dict) or not isinstance(raw.get("schema"), str):
+                raise IntegrityError("Malformed manifest")
+            schema = raw["schema"]
+        except (OSError, ValueError, RecursionError, ArithmeticError) as exc:
+            results.append(_scan_failed(db, ref, "inspect", failure, exc))
             continue
-        if not isinstance(schema, str) or schema not in supported:
+        if failure:
+            with db:
+                db.execute(
+                    "DELETE FROM scan_failures WHERE source_ref=? AND operation='inspect'", (ref,)
+                )
+        if schema not in supported:
             continue
         op = "fit" if fit and schema in trainable else "learn"
-        lookup = (
-            "SELECT 1 FROM models WHERE source_ref=?"
+        existing = db.execute(
+            "SELECT * FROM models WHERE source_ref=?"
             if op == "fit"
-            else "SELECT 1 FROM receipts WHERE source_ref=?"
-        )
-        if db.execute(lookup, (ref,)).fetchone():
-            continue
-        failure = db.execute(
-            "SELECT * FROM scan_failures WHERE source_ref=? AND operation=?", (ref, op)
+            else "SELECT * FROM receipts WHERE source_ref=?",
+            (ref,),
         ).fetchone()
-        if failure and (failure["attempts"] >= 3 or failure["due"] > time.time()):
+        if existing:
+            # Corrupted local index state is a distinct integrity blocker,
+            # never mistaken for proof an artifact was already learned.
+            (_checked_model if op == "fit" else _checked_receipt)(local, existing)
+            continue
+        failure = _failure(db, ref, op)
+        if _deferred(failure):
             continue
         try:
             addr = (train if op == "fit" else learn)(db, local, source, ref)
@@ -460,27 +554,89 @@ def scan(db, local, source, limit=8, fit=False):
                 db.execute(
                     "DELETE FROM scan_failures WHERE source_ref=? AND operation=?", (ref, op)
                 )
-        except (OSError, ValueError, KeyError, sqlite3.OperationalError) as exc:
-            reason = type(exc).__name__
-            attempts = 1 if failure is None else failure["attempts"] + 1
-            with db:
-                db.execute(
-                    "INSERT OR REPLACE INTO scan_failures VALUES(?,?,?,?,?)",
-                    (ref, op, attempts, time.time() + 60 * 2**attempts, reason),
-                )
-            results.append({"source": ref, "operation": op, "error": reason})
-    return {"outcomes": results, "paths_examined": min(scanned, 100000), "bounded": True}
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            ArithmeticError,
+            RecursionError,
+            sqlite3.OperationalError,
+        ) as exc:
+            results.append(_scan_failed(db, ref, op, failure, exc))
+    exhausted = scanned == len(page) and len(page) < SCAN_PATH_LIMIT
+    _save_cursor(db, root, mode, "" if exhausted else after)
+    return {
+        "outcomes": results,
+        "paths_examined": scanned,
+        "cycle_complete": exhausted,
+        "bounded": True,
+    }
+
+
+def _read_index_artifact(local, row, address_field, schema, fields):
+    try:
+        raw = local.get(row[address_field])
+        value = json.loads(raw)
+        if (
+            value.get("schema") != schema
+            or raw != canonical(value)
+            or any(value[key] != row[key] for key in fields)
+        ):
+            raise IntegrityError("Knowledge index disagrees with receipt")
+        return value
+    except (KeyError, TypeError, AttributeError, ValueError, OSError) as exc:
+        raise IntegrityError("Knowledge index disagrees with receipt") from exc
+
+
+def _checked_receipt(local, row):
+    return _read_index_artifact(
+        local, row, "receipt_ref", SCHEMA, ("source_ref", "topic", "lane", "source_key", "verdict")
+    )
+
+
+def _checked_model(local, row):
+    return _read_index_artifact(
+        local,
+        row,
+        "model_ref",
+        MODEL_SCHEMA,
+        ("source_ref", "series", "test_start", "test_end", "verdict"),
+    )
 
 
 def _checked_receipts(db, local):
     for row in db.execute("SELECT * FROM receipts ORDER BY source_ref"):
-        raw = local.get(row["receipt_ref"])
-        value = json.loads(raw)
-        if raw != canonical(value) or any(
-            value[k] != row[k] for k in ("source_ref", "topic", "lane", "source_key", "verdict")
-        ):
-            raise IntegrityError("Knowledge index disagrees with receipt")
-        yield value
+        yield _checked_receipt(local, row)
+
+
+def _coverage_state(records):
+    if not records:
+        return "UNKNOWN_NO_VALIDATED_EVIDENCE"
+
+    def known_empty(record):
+        if record["lane"] != "OBSERVATION":
+            return False
+        summary = record["summary"]
+        counts = summary.get("counts", {})
+        if "usable" in counts:
+            return counts["usable"] == 0
+        if record["source_schema"] == "terramind.snapshot.v1":
+            total = summary.get("count")
+            return total is not None and any(
+                summary.get(k) == total
+                for k in (
+                    "missing_count",
+                    "provider_flagged_count",
+                    "unknown_unit_count",
+                    "local_flagged_count",
+                )
+            )
+        return False
+
+    if all(known_empty(record) for record in records):
+        return "INSUFFICIENT_USABLE_EVIDENCE"
+    return "EVIDENCE_INDEXED"
 
 
 def coverage(db, local):
@@ -499,16 +655,11 @@ def coverage(db, local):
                         "source_groups": len({r["source_key"] for r in group}),
                         "verdicts": sorted({r["verdict"] for r in group}),
                     }
-            state = "EVIDENCE_INDEXED" if lanes else "UNKNOWN_NO_VALIDATED_EVIDENCE"
+            state = _coverage_state(records)
             result[domain][topic] = {"state": state, "lanes": lanes}
     model_counts = {}
     for row in db.execute("SELECT * FROM models"):
-        report = json.loads(local.get(row["model_ref"]))
-        if any(
-            row[k] != report[k]
-            for k in ("source_ref", "series", "test_start", "test_end", "verdict")
-        ):
-            raise IntegrityError("Forecast index disagrees with receipt")
+        _checked_model(local, row)
         model_counts[row["verdict"]] = model_counts.get(row["verdict"], 0) + 1
     return {
         "scope": SCOPE,
@@ -519,7 +670,7 @@ def coverage(db, local):
             {"domain": d, "topic": t}
             for d, topics in result.items()
             for t, value in topics.items()
-            if value["state"].startswith("UNKNOWN")
+            if value["state"] != "EVIDENCE_INDEXED"
         ],
     }
 
@@ -540,7 +691,7 @@ def query(db, local, topic):
     ]
     return {
         "topic": topic,
-        "status": "EVIDENCE_INDEXED" if evidence else "UNKNOWN_NO_VALIDATED_EVIDENCE",
+        "status": _coverage_state(evidence),
         "evidence": evidence[:100],
         "evidence_count": len(evidence),
         "truncated": len(evidence) > 100,

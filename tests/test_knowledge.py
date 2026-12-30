@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from terramind import knowledge as k
 from terramind import math_world, worlds
@@ -23,7 +24,7 @@ class KnowledgeTests(unittest.TestCase):
         self.db = k.open_db(self.local.root)
         self.addCleanup(self.db.close)
 
-    def series(self, changed=False, missing=False, start="20250101", days=3):
+    def series(self, changed=False, missing=False, start="20250101", days=3, all_preliminary=False):
         d = datetime.strptime(start, "%Y%m%d")
         end = (d + timedelta(days=days - 1)).strftime("%Y%m%d")
         spec = ocean.request("9414290", start, end)
@@ -38,7 +39,7 @@ class KnowledgeTests(unittest.TestCase):
                     "v": str(value),
                     "s": "0.03",
                     "f": "0,0,0,0",
-                    "q": "p" if missing and i == 100 else "v",
+                    "q": "p" if all_preliminary or missing and i == 100 else "v",
                 }
             )
         raw = canonical(
@@ -187,6 +188,66 @@ class KnowledgeTests(unittest.TestCase):
             ).fetchone()[0],
             1,
         )
+
+    def test_paged_scan_cannot_starve_later_shards(self):
+        refs = {self.series(start=f"202501{day:02d}") for day in (1, 4, 7, 10, 13)}
+        with patch.object(k, "SCAN_PATH_LIMIT", 2, create=True):
+            first = k.scan(self.db, self.local, self.src, limit=8)
+            self.assertLessEqual(first["paths_examined"], 2)
+            self.assertFalse(first["cycle_complete"])
+            with closing(k.open_db(self.local.root)) as reopened:
+                outcomes = first["outcomes"]
+                for _ in range(8):
+                    page = k.scan(reopened, self.local, self.src, limit=8)
+                    self.assertLessEqual(page["paths_examined"], 2)
+                    outcomes += page["outcomes"]
+                    if page["cycle_complete"]:
+                        break
+                self.assertEqual({r["source"] for r in outcomes}, refs)
+                self.assertEqual(k.coverage(reopened, self.local)["receipts"], 5)
+                self.assertEqual(len(outcomes), 5)
+
+    def test_existing_receipt_reimport_checks_index_metadata(self):
+        ref = self.series()
+        k.learn(self.db, self.local, self.src, ref)
+        with self.db:
+            self.db.execute("UPDATE receipts SET lane='FORMAL'")
+        with self.assertRaisesRegex(IntegrityError, "index disagrees"):
+            k.learn(self.db, self.local, self.src, ref)
+
+    def test_corrupt_model_index_cannot_allow_overlapping_holdout(self):
+        ref = self.series()
+        k.train(self.db, self.local, self.src, ref)
+        changed = self.series(changed=True)
+        with self.db:
+            self.db.execute("UPDATE models SET test_start=0,test_end=1")
+        with self.assertRaisesRegex(IntegrityError, "index disagrees"):
+            k.train(self.db, self.local, self.src, changed)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM models").fetchone()[0], 1)
+
+    def test_all_preliminary_is_gap_not_usable_knowledge(self):
+        ref = self.series(all_preliminary=True)
+        k.learn(self.db, self.local, self.src, ref)
+        self.assertEqual(
+            k.query(self.db, self.local, "coastal_water_level")["status"],
+            "INSUFFICIENT_USABLE_EVIDENCE",
+        )
+        result = k.coverage(self.db, self.local)
+        self.assertIn({"domain": "ocean", "topic": "coastal_water_level"}, result["gaps"])
+        self.assertEqual(result["receipts"], 1)
+
+    def test_deeply_malformed_manifest_does_not_stop_other_sources(self):
+        valid = self.series()
+        bad_bytes = b"[" * 2000 + b"0" + b"]" * 2000
+        ref = digest(bad_bytes)
+        path = self.src.root / "manifests" / ref[:2] / ref[2:]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bad_bytes)
+        result = k.scan(self.db, self.local, self.src)
+        self.assertEqual({r["source"] for r in result["outcomes"]}, {ref, valid})
+        self.assertEqual(k.coverage(self.db, self.local)["receipts"], 1)
+        bad = next(r for r in result["outcomes"] if r["source"] == ref)
+        self.assertEqual(bad["operation"], "inspect")
 
     def test_index_tampering_detected(self):
         ref = self.series()

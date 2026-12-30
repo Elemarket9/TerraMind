@@ -41,7 +41,8 @@ terramind-learn --vault knowledge verify --source-vault observations RECEIPT_ADD
 The SQLite index persists across restarts. Data and receipts are content-addressed
 and remain local. Keep original source Vaults for independent verification; do
 not redistribute the source datasets without checking rights. Each scan is
-bounded, skips indexed artifacts, and defers malformed sources independently
+bounded by a persisted hash-prefix cursor, wraps to discover earlier inserted
+artifacts, skips integrity-checked indexed artifacts, and defers malformed sources independently
 with capped retries. Operators may explicitly inspect/retry individual sources.
 Scans do not acquire new network data. There is no automatic merge or deployment
 of this phase into the existing workers.
@@ -57,7 +58,9 @@ two equivalent covariance formulations and compares independent exact and
 floating-point errors. The final candidate must beat both persistence and
 training mean by strictly more than 5%, or it is rejected. Insufficient samples
 remain unresolved; overlapping previously evaluated holdout intervals do not
-count as new evidence. Each fitted one-step forecast requires the preceding
+count as new evidence. Before a fit, indexed intervals are checked against the
+immutable receipt, not trusted solely from mutable SQLite columns. An archive
+with zero usable observations remains an evidence gap. Each fitted one-step forecast requires the preceding
 observed sample, not a multi-step prospective forecast. Fit reports are
 replayable, not evidence of causality or deployment readiness.
 
