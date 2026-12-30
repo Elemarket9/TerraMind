@@ -72,3 +72,23 @@ Question: "What is the orbital period pattern of TRAPPIST-1?"
 
 The live archive resides in the development Vault, not in the repository.
 Tests use explicit engineering fixtures; those are not real scientific evidence.
+
+## Continuous question monitoring
+
+For indefinite recurring evidence refresh, run:
+
+```sh
+terramind --vault ./question-vault question-watch "$PLAN" --refresh-seconds 86400
+```
+
+There is no hardcoded maximum number of generations. Each generation settles
+its own bounded provider work and persists an immutable investigation report,
+source outcome history, and next refresh time in the Vault. Stop with Ctrl+C
+and resume with the same initial plan and refresh interval; the last settled
+generation will not be repeated. The command emits JSON checkpoints as it
+progresses. Partial and failed source jobs remain visible. The refresh interval
+must be at least one hour, and the configurable `--max-archive-bytes` storage
+budget and source rate limits still apply. This mode runs only while a process
+is running on the operator's machine or service host; it does not install or
+deploy a background worker on its own. A repeated catalogue analysis is not a
+new scientific discovery.
