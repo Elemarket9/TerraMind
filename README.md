@@ -149,3 +149,7 @@ imputation, and checks candidates against frozen and adaptive baselines. The
 autonomous empirical service screens the pilot buoy in addition to coastal,
 seismic and biodiversity sources. Realtime readings and later same-buoy
 measurements do not establish independent real-world discovery.
+
+### BARSACK knowledge and learning
+
+See [persistent knowledge and evidence learning](docs/KNOWLEDGE.md) for local scoped evidence indexing, chronological model fitting, independent replay and gap assessment.
