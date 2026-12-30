@@ -86,6 +86,7 @@ def verify_links(vault, m):
                     "terramind.temporal.v1",
                     "terramind.daily-series.v1",
                     "terramind.ocean-water-level.v1",
+                    "terramind.ocean-sst-summary.v1",
                 ),
                 "Unsupported follow-up source",
             )
@@ -100,7 +101,9 @@ def _raw_measurement_hash(vault, ref):
     if m["schema"] == "terramind.temporal.v1":
         original = vault.verify(m["snapshot"])
         return original["inputs"]["daily"]["sha256"]
-    return vault.verify(m["source_acquisition"])["sha256"]
+    return vault.verify(
+        m["source"] if m["schema"] == "terramind.ocean-sst-summary.v1" else m["source_acquisition"]
+    )["sha256"]
 
 
 def _original(vault, discovery, question_index, bounds):

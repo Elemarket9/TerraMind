@@ -75,6 +75,15 @@ def _mock_fetcher(job, timeout, limit):
         return _fake_usgs_payload(), {"content-type": "application/json"}
     if p == "coops":
         return _fake_coops_payload(), {"content-type": "application/json"}
+    if p == "ndbc":
+        return (
+            b"#YY MM DD hh mm WTMP ATMP\n#yr mo dy hr mn degC degC\n"
+            + "".join(
+                f"{(datetime(2024, 12, 1) + timedelta(hours=i)):%Y %m %d %H %M} {15 + i % 5 / 10:.1f} 14.0\n"
+                for i in range(120)
+            ).encode(),
+            {"content-type": "text/plain"},
+        )
     if p == "gbif":
         return _fake_gbif_payload(), {"content-type": "application/json"}
     if p == "crossref":
@@ -127,7 +136,10 @@ class ProductionUpgradeTests(unittest.TestCase):
                 self.assertGreater(rep["analysis"]["holdout_points"], 0)
             else:
                 self.assertEqual(rep["outcome"], "ARCHIVE_RECORDED")
-                self.assertEqual(rep["summary"]["record_count"], 294301661)
+                if stream == "gbif_biodiversity":
+                    self.assertEqual(rep["summary"]["record_count"], 294301661)
+                else:
+                    self.assertEqual(rep["summary"]["hourly_eligible"], 120)
 
     def test_service_runs_empirical_streams_metrics_and_dossier(self):
         cfg = service.Config(
@@ -162,23 +174,27 @@ class ProductionUpgradeTests(unittest.TestCase):
             patch.object(live_empirical, "acquire", side_effect=patched_acquire),
         ):
             with service.state(self.v) as db:
-                # 3 empirical streams -> 3 ticks to complete all of them
+                # Four distinct empirical streams, one per tick
                 self.assertEqual(service.tick(self.v, db, cfg, now=10000), "RUNNING")
                 self.assertEqual(service.tick(self.v, db, cfg, now=10010), "RUNNING")
-                self.assertEqual(service.tick(self.v, db, cfg, now=10020), "COMPLETE")
+                self.assertEqual(service.tick(self.v, db, cfg, now=10020), "RUNNING")
+                self.assertEqual(service.tick(self.v, db, cfg, now=10030), "COMPLETE")
 
         st = service.status(self.v)
-        self.assertEqual(len(st["empirical"]), 3)
+        self.assertEqual(len(st["empirical"]), 4)
         self.assertTrue(all(j["state"] == "COMPLETE" for j in st["empirical"]))
         coast = next(j for j in st["empirical"] if j["name"] == "noaa_coops_water_level")
         from terramind.eagle_eye import replay as replay_eagle
 
         self.assertEqual(replay_eagle(self.v, coast["eagle_eye"]), coast["eagle_eye"])
 
+        buoy = next(j for j in st["empirical"] if j["name"] == "noaa_ndbc_temperature")
+        self.assertEqual(replay_eagle(self.v, buoy["eagle_eye"]), buoy["eagle_eye"])
+
         m = dossier.metrics(self.v)
-        self.assertEqual(m["empirical_states"].get("COMPLETE"), 3)
+        self.assertEqual(m["empirical_states"].get("COMPLETE"), 4)
         prom = dossier.render_prometheus(m)
-        self.assertIn('terramind_empirical_jobs_total{state="COMPLETE"} 3', prom)
+        self.assertIn('terramind_empirical_jobs_total{state="COMPLETE"} 4', prom)
 
         d = dossier.build(self.v)
         md = dossier.render_markdown(d)

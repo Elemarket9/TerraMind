@@ -354,13 +354,18 @@ def _empirical(vault, db, run_id, config, now):
     report = live_empirical.analyze(vault, name, ref)
     live_empirical.replay(vault, report)
     eye_report = None
-    if name == "noaa_coops_water_level":
+    if name in ("noaa_coops_water_level", "noaa_ndbc_temperature"):
         # Same archived acquisition; never fetch or impute extra observations.
         # A sparse archive yields an explicitly insufficient screen.
-        eye_plan = eagle_eye.freeze(vault, [ref])
-        eye_report = eagle_eye.run(vault, eye_plan)
-        eagle_eye.replay(vault, eye_report)
-        _advance_eye_followups(vault, db, ref, eye_report)
+        series = eagle_eye.load(vault, ref)
+        # A short archive cannot be partitioned. It is still retained as an
+        # empirical receipt; no invented measurements or stuck service.
+        if series.stop - series.first >= 10:
+            eye_plan = eagle_eye.freeze(vault, [ref])
+            eye_report = eagle_eye.run(vault, eye_plan)
+            eagle_eye.replay(vault, eye_report)
+            if name == "noaa_coops_water_level":
+                _advance_eye_followups(vault, db, ref, eye_report)
     with db:
         db.execute(
             "UPDATE empirical SET state='COMPLETE',report=?,eagle_eye=?,error=NULL WHERE run_id=? AND name=?",
@@ -599,6 +604,11 @@ def main(argv=None):
     parser.add_argument(
         "--dossier", action="store_true", help="Generate offline Discovery Dossier; no network"
     )
+    parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="Freeze and replay coverage of latest recorded research receipts; no network",
+    )
     parser.add_argument("--dossier-format", choices=("md", "json"), default="md")
     for flag, env, default in (
         ("poll", "TERRAMIND_POLL_SECONDS", 30),
@@ -630,6 +640,17 @@ def main(argv=None):
         print(
             json.dumps(m, indent=2) if a.metrics_format == "json" else dossier.render_prometheus(m),
             end="" if a.metrics_format == "prom" else "\n",
+        )
+        return 0
+    if a.coverage:
+        from . import coverage
+
+        plan = coverage.freeze(vault, coverage.latest_roots(vault))
+        report = coverage.run(vault, plan)
+        print(
+            json.dumps(
+                {"plan": plan, "report": report, **coverage.results(vault, report)}, indent=2
+            )
         )
         return 0
     if a.dossier:

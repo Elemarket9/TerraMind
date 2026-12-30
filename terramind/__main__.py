@@ -169,6 +169,11 @@ def main(argv=None, *, private=False) -> int:
     sub.add_parser("replay-temporal", help="Replay seasonal or association analysis").add_argument(
         "address"
     )
+    coverage = sub.add_parser("coverage-plan", help="Freeze selected coverage evidence")
+    coverage.add_argument("sources", nargs="*")
+    coverage.add_argument("--latest", action="store_true", help="Select latest autonomous receipts")
+    for name in ("coverage-run", "coverage-results", "coverage-replay"):
+        sub.add_parser(name).add_argument("address")
     eagle = sub.add_parser("eagle-eye-plan", help="Freeze weak-signal and cross-source research")
     eagle.add_argument("sources", nargs="+")
     eagle.add_argument("--scales", nargs="+", type=int, default=[1, 4, 8])
@@ -199,6 +204,9 @@ def main(argv=None, *, private=False) -> int:
     tess.add_argument("tess")
     sub.add_parser("eagle-eye-tess-results").add_argument("address")
     sub.add_parser("eagle-eye-blindspots").add_argument("address")
+    buoy = sub.add_parser("buoy-acquire", help="Acquire bounded NOAA NDBC buoy observations")
+    buoy.add_argument("station")
+    buoy.add_argument("--timeout", type=int, default=20)
     ocean = sub.add_parser("ocean-queue", help="Queue bounded NOAA CO-OPS water level observations")
     ocean.add_argument("station")
     ocean.add_argument("start")
@@ -814,6 +822,29 @@ def main(argv=None, *, private=False) -> int:
                 from .temporal import replay_temporal
 
                 print("Reproduced:", replay_temporal(vault, args.address))
+            case "coverage-plan":
+                from . import coverage
+
+                if args.latest and args.sources:
+                    raise ValueError("Choose explicit references or --latest, not both")
+                print(
+                    coverage.freeze(
+                        vault, coverage.latest_roots(vault) if args.latest else args.sources
+                    )
+                )
+            case "coverage-run":
+                from . import coverage
+
+                print(coverage.run(vault, args.address))
+            case "coverage-results":
+                from . import coverage
+
+                print(json.dumps(coverage.results(vault, args.address), indent=2, sort_keys=True))
+            case "coverage-replay":
+                from . import coverage
+
+                coverage.results(vault, args.address)
+                print("Reproduced:", args.address)
             case "eagle-eye-plan":
                 from .eagle_eye import freeze
 
@@ -888,6 +919,10 @@ def main(argv=None, *, private=False) -> int:
                 from .anomaly import replay_analysis
 
                 print("Reproduced:", replay_analysis(vault, args.address))
+            case "buoy-acquire":
+                from .ocean import acquire
+
+                print(acquire(vault, args.station, args.timeout))
             case "ocean-queue":
                 from .queue import AcquisitionQueue
                 from .ocean_observations import request
