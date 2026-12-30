@@ -149,3 +149,7 @@ imputation, and checks candidates against frozen and adaptive baselines. The
 autonomous empirical service screens the pilot buoy in addition to coastal,
 seismic and biodiversity sources. Realtime readings and later same-buoy
 measurements do not establish independent real-world discovery.
+
+### Sentinel science
+
+See [Sentinel acquisition, measurement adapters and replay](docs/SENTINEL.md).

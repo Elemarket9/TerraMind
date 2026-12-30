@@ -50,10 +50,25 @@ jobs:
           python -m pip install .
           terramind --help
           terramind-service --help
+          terramind-sentinel --help
+          terramind-sentinel-watch --help
           terramind-dream --help
           terramind-dream --vault "$(mktemp -d)" --status
           terramind-service --vault "$(mktemp -d)" --status
           terramind-service --vault "$(mktemp -d)" --metrics
+
+  sentinel:
+    name: Sentinel Scientific Adapters (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned scientific decoders
+        run: python -m pip install -r requirements-sentinel.txt
+      - name: Test all Sentinel adapters
+        run: python -m unittest discover -s tests -p "test_sentinel*.py" -v
 
   docker:
     name: Docker Build & Hardening Check
@@ -81,16 +96,16 @@ jobs:
           import json
           c = json.load(open("/tmp/terramind-compose.json"))
           s = c["services"]
-          assert set(s) == {"terramind", "dream", "sky-watch"}
+          assert set(s) == {"terramind", "dream", "sky-watch", "sentinel-watch"}
           assert all(not v.get("depends_on") for v in s.values())
           assert all(v["restart"] == "unless-stopped" and v["read_only"] for v in s.values())
           assert s["dream"]["network_mode"] == "none"
           assert {v["volumes"][0]["source"] for v in s.values()} == {
-              "terra-vault", "dream-vault", "sky-vault"
+              "terra-vault", "dream-vault", "sky-vault", "sentinel-vault"
           }
           assert s["sky-watch"]["build"]["dockerfile"] == "Dockerfile.sky"
           PY
-          # Start the three real image entrypoints at once without making
+          # Start the four real image entrypoints at once without making
           # public scientific requests in CI. All are read-only status probes.
           cat > /tmp/terramind-compose-smoke.yaml <<'YAML'
           services:
@@ -103,6 +118,10 @@ jobs:
             dream:
               command: ["--status"]
               restart: "no"
+            sentinel-watch:
+              command: ["--vault", "/var/lib/terramind", "--status"]
+              restart: "no"
+              network_mode: none
             sky-watch:
               command: ["--status"]
               restart: "no"
@@ -115,7 +134,7 @@ jobs:
           rows = [json.loads(line) for line in open("/tmp/terramind-containers.jsonl") if line.strip()]
           if len(rows) == 1 and isinstance(rows[0], list):
               rows = rows[0]
-          assert {r["Service"] for r in rows} == {"terramind", "dream", "sky-watch"}
+          assert {r["Service"] for r in rows} == {"terramind", "dream", "sky-watch", "sentinel-watch"}
           assert all(r["ExitCode"] == 0 for r in rows)
           PY
 

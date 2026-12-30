@@ -156,6 +156,24 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if value.get("schema") in (
+            "terramind.sentinel-raster.v1",
+            "terramind.sentinel-raster-analysis.v1",
+        ):
+            from . import sentinel_raster
+
+            sentinel_raster.validate(value)
+            return
+        if value.get("schema") == "terramind.sentinel-netcdf.v1":
+            from . import sentinel_netcdf
+
+            sentinel_netcdf.validate(value)
+            return
+        if value.get("schema") == "terramind.sentinel-pod.v1":
+            from . import sentinel_pod
+
+            sentinel_pod.validate(value)
+            return
         if isinstance(value.get("schema"), str) and value["schema"].startswith(
             "terramind.research-cycle-"
         ):
@@ -694,6 +712,21 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value.get("schema") in (
+            "terramind.sentinel-raster.v1",
+            "terramind.sentinel-raster-analysis.v1",
+        ):
+            from . import sentinel_raster
+
+            yield from sentinel_raster.blob_refs(value)
+            return
+        if value.get("schema") == "terramind.sentinel-netcdf.v1":
+            from . import sentinel_netcdf
+
+            yield from sentinel_netcdf.blob_refs(value)
+            return
+        if value.get("schema") == "terramind.sentinel-pod.v1":
+            return
         if value["schema"].startswith(("terramind.online-research-", "terramind.research-cycle-")):
             return
         if value["schema"] in (
@@ -845,6 +878,30 @@ class Vault:
             size = self.verify_blob(ref)
             if manifest["schema"] == "terramind.acquisition.v1" and size != manifest["byte_size"]:
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"] == "terramind.acquisition.v1" and any(
+            key.startswith("sentinel_") for key in manifest
+        ):
+            from .sentinel_source import verify_product_link
+
+            verify_product_link(self, manifest)
+        if manifest.get("schema") in (
+            "terramind.sentinel-raster.v1",
+            "terramind.sentinel-raster-analysis.v1",
+        ):
+            from . import sentinel_raster
+
+            sentinel_raster.verify_links(self, manifest)
+            return manifest
+        if manifest.get("schema") == "terramind.sentinel-netcdf.v1":
+            from . import sentinel_netcdf
+
+            sentinel_netcdf.verify_links(self, manifest)
+            return manifest
+        if manifest.get("schema") == "terramind.sentinel-pod.v1":
+            from . import sentinel_pod
+
+            sentinel_pod.verify_links(self, manifest)
+            return manifest
         if manifest["schema"].startswith("terramind.research-cycle-"):
             from .research_cycle import verify_links
 

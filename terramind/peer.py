@@ -156,6 +156,8 @@ def manifest_dependencies(m):
 
 
 def policy_check(m, noncommercial=False):
+    if m["schema"].startswith("terramind.sentinel-") or "sentinel_catalog_page" in m:
+        raise ValueError("Sentinel product evidence is local-only pending source-rights review")
     if (
         m["schema"].startswith(
             (
