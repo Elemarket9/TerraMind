@@ -70,3 +70,42 @@ research and ethical review. The two standalone CLIs do not alter existing
 daemon state or imply unattended ingestion of new data. Operator-supplied
 snapshots can be replayed offline, and source changes are never silently accepted
 as the same evidence.
+
+## Ghanaian botanical research inventory
+
+The supplementary inventory compares public, aggregate GBIF collection facets
+from [Plants of Ghana](https://www.gbif.org/dataset/480d9ab0-c682-4cd6-ba78-38cf9ef91087),
+[Ghana Herbarium medicinal and associated specimens](https://www.gbif.org/dataset/4faff7c0-b7f3-442b-88ec-b87d3e0721a3),
+and [Centre for Plant Medicine Research herbarium](https://www.gbif.org/dataset/7d0795c4-a685-4ab1-9fd6-71737a87fe8c).
+It compares **returned species-key counts only**, without taxon lists, occurrence
+coordinates or individual medicinal recommendations. A count-only request with
+both dataset-key and species-key facets binds each result to its declared
+collection. Save the metadata response as `<UUID>-metadata.json` and the
+count-only response as `<UUID>-bound.json` in an operator-controlled directory:
+
+- `https://api.gbif.org/v1/dataset/<UUID>`
+- `https://api.gbif.org/v1/occurrence/search?dataset_key=<UUID>&limit=0&facet=datasetKey&facet=speciesKey&facetLimit=1000`
+
+Record the collection DOI/license, indexed count, returned facet count,
+unrepresented records, and truncation explicitly. Overlap arithmetic is
+independently reproduced; two collections may share specimens and the returned
+facets do not establish flora completeness. The same run broadens the separate
+WAFCT audit across botanically named cereal, root, legume, vegetable, fruit,
+nut and seed reference records. Preparation descriptions are separate strata;
+no nutrient concentrations, recipes or consumption advice are emitted.
+Every mineral cell is counted once as missing/non-numeric, marked non-African,
+provenance unknown, insufficient sample count, or quality-qualified.
+Reference source descriptions are not treatment evidence.
+
+```sh
+python -m terramind.ghana_botanical_inventory --vault runtime/ghana-evidence \
+  --snapshots gbif-snapshots --workbook WAFCT_2019.xlsx
+python -m terramind.ghana_botanical_inventory --vault runtime/ghana-evidence \
+  --verify REPORT_SHA256
+```
+
+The source snapshots stay private; cite publishers, DOIs and provenance and
+respect the workbook and dataset terms. Do not scrape individual occurrence
+locations or sensitive species records. No claim is made that records are
+representative, that medicinal use establishes clinical efficacy, or that a
+missing record indicates a plant is absent.
