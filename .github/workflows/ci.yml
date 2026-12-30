@@ -58,6 +58,7 @@ jobs:
           terramind-discover --vault "$(mktemp -d)" --status
           terramind-learn --vault "$(mktemp -d)" coverage
           terramind-dream --vault "$(mktemp -d)" --status
+          terramind-dream --vault "$(mktemp -d)" --lab-report
           terramind-service --vault "$(mktemp -d)" --status
           terramind-service --vault "$(mktemp -d)" --metrics
 

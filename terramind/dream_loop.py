@@ -21,7 +21,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import peer, research_portfolio, world_evolution, worlds
+from . import lab_gate, peer, research_portfolio, world_evolution, worlds
 from .invention import exact_int, require
 from .vault import IntegrityError, Vault, canonical, digest
 
@@ -126,6 +126,7 @@ def state(root, model):
             if "depth" not in {r[1] for r in db.execute("PRAGMA table_info(revisions)")}:
                 with db:
                     db.execute("ALTER TABLE revisions ADD COLUMN depth INTEGER NOT NULL DEFAULT 0")
+            lab_gate.initialize(db)
             yield Vault(path), db
     finally:
         os.close(fd)
@@ -142,6 +143,7 @@ def remember(vault, db, report, origin, *, queue=True, depth=0):
     db.execute(
         "INSERT INTO discoveries VALUES(?,?,?,?,?)", (key, r["world"], report, r["verdict"], origin)
     )
+    lab_gate.record(vault, db, report, key, origin)
     if queue and r["verdict"] in REJECTED and depth < 4:
         db.execute("INSERT OR IGNORE INTO revisions(source,depth) VALUES(?,?)", (report, depth))
     return True
@@ -384,6 +386,8 @@ def advance_model(root, name):
         if fault:
             return {"model": name, "action": "BLOCKED_LAB", "reason": fault["reason"]}
         try:
+            # Revisit previously generated candidates without starving new DREAM work.
+            lab_gate.backfill(vault, db, limit=2)
             pending = db.execute(
                 "SELECT * FROM revisions WHERE state='PENDING' ORDER BY depth,source LIMIT 1"
             ).fetchone()
@@ -474,6 +478,7 @@ def status(root, models, verify=False):
                     "frontier_stagnant": cur["stagnant"],
                     "next_discovery_at": cur["next_due"],
                     "blocked": fault["reason"] if fault else None,
+                    "lab_verification": lab_gate.summary(v, db, rerun=verify),
                 }
             )
     return {"scope": SCOPE, "labs": result, "verified": verify}
@@ -493,6 +498,11 @@ def main(argv=None):
     p.add_argument("--max-bytes", type=int, default=2 * 1024**3)
     p.add_argument("--status", action="store_true")
     p.add_argument("--verify", action="store_true")
+    p.add_argument("--lab-report", action="store_true")
+    p.add_argument("--lab-backfill", action="store_true")
+    p.add_argument("--backfill-per-lab", type=int, default=8)
+    p.add_argument("--knowledge-vault", type=Path)
+    p.add_argument("--reference-vault", type=Path)
     p.add_argument("--import-vault", type=Path)
     p.add_argument("--import-portfolio")
     a = p.parse_args(argv)
@@ -508,6 +518,20 @@ def main(argv=None):
     require(bool(a.import_vault) == bool(a.import_portfolio), "Both import arguments required")
     os.umask(0o077)
     a.vault.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if a.lab_backfill:
+        require(exact_int(a.backfill_per_lab, 1, 32), "Invalid lab backfill budget")
+        print(json.dumps(lab_gate.backfill_models(a.vault, a.models, a.backfill_per_lab), indent=2))
+        return 0
+    if a.lab_report:
+        print(
+            json.dumps(
+                lab_gate.report(
+                    a.vault, a.models, a.knowledge_vault, a.reference_vault, rerun=a.verify
+                ),
+                indent=2,
+            )
+        )
+        return 0
     if a.status or a.verify:
         print(json.dumps(status(a.vault, a.models, a.verify), indent=2))
         return 0
