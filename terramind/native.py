@@ -7,9 +7,10 @@ from .ghcn import BASE, MAX_INPUT, ingest_native, validate_station
 from .vault import Vault
 
 
-def fetch_native(
+def acquire_ghcn(
     vault: Vault, stations: list[str], harvester: Path, quota_bytes: int, concurrency: int
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, dict[str, str]]]:
+    """Archive full provider-native inputs before performing any decoding."""
     if not 1 <= len(stations) <= 64 or len(stations) != len(set(stations)):
         raise ValueError("Choose 1 to 64 distinct station IDs")
     for station in stations:
@@ -69,16 +70,23 @@ def fetch_native(
     return [
         (
             station,
-            ingest_native(
-                vault,
-                station,
-                {
-                    "version": before,
-                    "version_after": after,
-                    "stations": sources[station_url],
-                    "daily": sources[daily_urls[station]],
-                },
-            ),
+            {
+                "version": before,
+                "version_after": after,
+                "stations": sources[station_url],
+                "daily": sources[daily_urls[station]],
+            },
         )
         for station in stations
+    ]
+
+
+def fetch_native(
+    vault: Vault, stations: list[str], harvester: Path, quota_bytes: int, concurrency: int
+) -> list[tuple[str, str]]:
+    return [
+        (station, ingest_native(vault, station, acquisitions))
+        for station, acquisitions in acquire_ghcn(
+            vault, stations, harvester, quota_bytes, concurrency
+        )
     ]
