@@ -1,13 +1,15 @@
 """Regression fixtures for the estimator, not measured source evidence."""
 
 import json
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 from fractions import Fraction
 
-from terramind import factorial_evidence as lab, lab_gate, peer
+from terramind import dream_loop, factorial_evidence as lab, lab_gate, peer
 from terramind.vault import IntegrityError, Vault, canonical, digest
 
 
@@ -123,6 +125,40 @@ class FactorialEvidenceTest(TestCase):
                 self.assertEqual(result["total_tested"], 0)
                 with self.assertRaises(ValueError):
                     lab_gate.report(Path(d), [], factorial_root=Path(d))
+
+    def test_native_runner_and_replay_are_idempotent_and_bounded(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            raw, table = b"unit test only", canonical(fixture())
+            source, decoded = root / "source", root / "decoded"
+            source.write_bytes(raw)
+            decoded.write_bytes(table)
+            v = Vault(root / "factorial")
+            with patch.dict(
+                lab.SOURCE, original_sha256=digest(raw), canonical_measurements_sha256=digest(table)
+            ):
+                args = [
+                    "--vault",
+                    str(root / "virtual"),
+                    "--factorial-vault",
+                    str(v.root),
+                    "--factorial-source",
+                    str(source),
+                    "--factorial-measurements",
+                    str(decoded),
+                ]
+                outputs = []
+                for _ in range(2):
+                    with redirect_stdout(StringIO()) as output:
+                        self.assertEqual(dream_loop.main(args), 0)
+                    outputs.append(json.loads(output.getvalue()))
+                self.assertEqual(outputs[0], outputs[1])
+                self.assertEqual(
+                    lab.verify(v, outputs[0]["report_sha256"])["summary"]["assessed"], 6
+                )
+                self.assertFalse((root / "virtual").exists())
+                with self.assertRaises(ValueError):
+                    dream_loop.main(args + ["--rounds", "2"])
 
     def test_peer_export_is_not_allowed(self):
         for schema in (lab.PROPOSAL, lab.REPORT):

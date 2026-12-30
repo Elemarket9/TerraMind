@@ -23,8 +23,16 @@ python -m terramind.dream_loop --vault private/dream --lab-report \
   --factorial-vault private/factorial --factorial-report <report_sha256>
 ```
 
-The shorthand `--rda CO2.rda` performs both discovery and challenge. The
-optional `--measurements` accepts only the pinned canonical decoded table with
+The native DREAM command can execute both measured stages as a bounded
+one-experiment worker, separate from continuous abstract virtual worlds:
+
+```sh
+python -m terramind.dream_loop --vault private/dream \
+  --factorial-vault private/factorial --factorial-source CO2.rda
+```
+
+The shorthand `--rda CO2.rda` of the factorial CLI also performs both discovery and challenge. The
+optional `--measurements` (native DREAM: `--factorial-measurements`) accepts only the pinned canonical decoded table with
 the pinned RDA, permitting acquisition without the optional decoder. CLI
 reporting is a separate observed-measurement lane and does not change existing
 virtual-lab receipts or increment their counts.

@@ -356,6 +356,17 @@ def read_bounded(path):
     return data
 
 
+def run_reference(vault, source_path, measurements_path=None):
+    """Bounded DREAM -> CHALLENGER runner shared by both native entry points."""
+    reference = propose(
+        vault,
+        read_bounded(source_path),
+        read_bounded(measurements_path) if measurements_path else None,
+    )
+    receipt = challenge(vault, reference)
+    return {"report_sha256": receipt, "report": verify(vault, receipt)}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vault", type=Path, required=True)
@@ -377,21 +388,22 @@ def main(argv=None):
     if args.measurements and not (args.rda or args.discover):
         parser.error("--measurements requires --rda or --discover")
     vault = Vault(args.vault)
-    if args.rda or args.discover:
+    if args.rda:
+        print(json.dumps(run_reference(vault, args.rda, args.measurements), indent=2))
+        return
+    if args.discover:
         reference = propose(
             vault,
             read_bounded(args.rda or args.discover),
             read_bounded(args.measurements) if args.measurements else None,
         )
-        if args.discover:
-            print(
-                json.dumps(
-                    {"proposal_sha256": reference, "proposal": load_proposal(vault, reference)[1]},
-                    indent=2,
-                )
+        print(
+            json.dumps(
+                {"proposal_sha256": reference, "proposal": load_proposal(vault, reference)[1]},
+                indent=2,
             )
-            return
-        report = challenge(vault, reference)
+        )
+        return
     elif args.challenge:
         report = challenge(vault, args.challenge)
     else:
