@@ -135,22 +135,25 @@ class QuestionWatchTests(unittest.TestCase):
     def test_watch_lock_and_configuration(self):
         with closing(self.watcher()) as worker:
             next(worker)
-            with closing(self.watcher()) as concurrent:
-                with self.assertRaisesRegex(ValueError, "already active"):
-                    next(concurrent)
+            with (
+                closing(self.watcher()) as concurrent,
+                self.assertRaisesRegex(ValueError, "already active"),
+            ):
+                next(concurrent)
         for opts in ({"refresh_seconds": 3599}, {"refresh_seconds": 7200}, {"archive_bytes": 0}):
-            with closing(self.watcher(**opts)) as invalid:
-                with self.assertRaises(ValueError):
-                    next(invalid)
+            with closing(self.watcher(**opts)) as invalid, self.assertRaises(ValueError):
+                next(invalid)
 
     def test_tampered_historical_report_rejected_before_network_work(self):
         with closing(self.watcher()) as worker:
             first, second = next(worker), next(worker)
         with closing(sqlite3.connect(self.vault.root / w.DB)) as db, db:
             db.execute("UPDATE generations SET report=? WHERE number=1", (second["report_sha256"],))
-        with closing(self.watcher()) as restarted:
-            with self.assertRaisesRegex(IntegrityError, "belongs to another"):
-                next(restarted)
+        with (
+            closing(self.watcher()) as restarted,
+            self.assertRaisesRegex(IntegrityError, "belongs to another"),
+        ):
+            next(restarted)
         self.assertEqual(len(self.calls), 2)
         self.assertNotEqual(first["report_sha256"], second["report_sha256"])
 
@@ -166,9 +169,11 @@ class QuestionWatchTests(unittest.TestCase):
                 "INSERT INTO generations(initial_plan,number,plan) VALUES(?,3,?)",
                 (self.initial, old),
             )
-        with closing(self.watcher()) as restarted:
-            with self.assertRaisesRegex(IntegrityError, "chronological order"):
-                next(restarted)
+        with (
+            closing(self.watcher()) as restarted,
+            self.assertRaisesRegex(IntegrityError, "chronological order"),
+        ):
+            next(restarted)
         self.assertEqual(len(self.calls), 2)
 
 
