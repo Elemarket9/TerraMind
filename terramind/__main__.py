@@ -521,12 +521,36 @@ def main(argv=None, *, private=False) -> int:
     question_run.add_argument("address")
     question_run.add_argument("--limit", type=int, default=16)
     question_run.add_argument("--timeout", type=int, default=15)
+    question_run.add_argument("--max-archive-bytes", type=int, default=512 * 1024**2)
     sub.add_parser(
         "question-status", help="Inspect and replay archived question sources"
     ).add_argument("address")
     sub.add_parser(
         "question-replay", help="Replay an individual question source receipt"
     ).add_argument("address")
+    investigate_question = sub.add_parser(
+        "question-investigate", help="Acquire evidence and run registered question-specific tests"
+    )
+    investigate_question.add_argument("address")
+    investigate_question.add_argument("--timeout", type=int, default=15)
+    investigate_question.add_argument("--max-archive-bytes", type=int, default=512 * 1024**2)
+    investigate_question.add_argument(
+        "--follow", action="store_true", help="Resume pending sources until settled or stopped"
+    )
+    sub.add_parser(
+        "question-analyze", help="Screen archived question evidence without network acquisition"
+    ).add_argument("address")
+    sub.add_parser(
+        "question-investigation-replay",
+        help="Replay a frozen investigation and every source receipt",
+    ).add_argument("address")
+    watch_question = sub.add_parser(
+        "question-watch", help="Continuously refresh question evidence with durable generations"
+    )
+    watch_question.add_argument("address")
+    watch_question.add_argument("--refresh-seconds", type=int, default=86400)
+    watch_question.add_argument("--timeout", type=int, default=15)
+    watch_question.add_argument("--max-archive-bytes", type=int, default=512 * 1024**2)
     cycle = sub.add_parser("cycle-plan", help="Freeze independent online and local research lanes")
     cycle.add_argument("--models", nargs="+")
     cycle.add_argument("--seeds", type=int, nargs="+", default=[0])
@@ -1506,7 +1530,11 @@ def main(argv=None, *, private=False) -> int:
                     print(
                         json.dumps(
                             questions.run(
-                                vault, args.address, limit=args.limit, timeout=args.timeout
+                                vault,
+                                args.address,
+                                limit=args.limit,
+                                timeout=args.timeout,
+                                archive_bytes=args.max_archive_bytes,
                             ),
                             indent=2,
                         )
@@ -1515,6 +1543,40 @@ def main(argv=None, *, private=False) -> int:
                     print(json.dumps(questions.status(vault, args.address), indent=2))
                 else:
                     print(json.dumps(questions.replay(vault, args.address), indent=2))
+            case "question-investigate" | "question-analyze" | "question-investigation-replay":
+                from . import question_discovery as discovery
+
+                if args.command == "question-investigate":
+                    for checkpoint in discovery.run(
+                        vault,
+                        args.address,
+                        follow=args.follow,
+                        timeout=args.timeout,
+                        archive_bytes=args.max_archive_bytes,
+                    ):
+                        print(json.dumps(checkpoint), flush=True)
+                elif args.command == "question-analyze":
+                    ref, report = discovery.investigate(vault, args.address)
+                    print(json.dumps({"report_sha256": ref, "report": report}, indent=2))
+                else:
+                    print(json.dumps(discovery.replay(vault, args.address), indent=2))
+            case "question-watch":
+                from .question_watch import watch
+
+                stream = watch(
+                    vault,
+                    args.address,
+                    refresh_seconds=args.refresh_seconds,
+                    timeout=args.timeout,
+                    archive_bytes=args.max_archive_bytes,
+                )
+                try:
+                    for checkpoint in stream:
+                        print(json.dumps(checkpoint), flush=True)
+                except KeyboardInterrupt:
+                    print("Question watch stopped; durable checkpoints retained.", file=sys.stderr)
+                finally:
+                    stream.close()
             case "online-plan":
                 from .online_research import freeze
 

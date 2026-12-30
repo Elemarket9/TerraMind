@@ -123,6 +123,73 @@ class QuestionResearchTests(unittest.TestCase):
         with self.assertRaises(IntegrityError):
             q.status(self.vault, ref)
 
+    def test_nasa_v2_exact_host_with_seven_planets_and_replay(self):
+        ref = q.freeze(self.vault, "What is the orbital period pattern of TRAPPIST-1?")
+        plan = q.load_plan(self.vault, ref)
+        self.assertEqual(plan["schema"], q.PLAN_V2)
+        nasa = [job for job in plan["jobs"] if job["provider"] == q.NASA]
+        self.assertEqual([j["term"] for j in nasa], ["trappist-1"])
+        fixture = {
+            "pl_name": "TRAPPIST-1 b",
+            "hostname": "TRAPPIST-1",
+            "pl_refname": '<a href="https://example.invalid/">Fixture author</a>',
+            "pl_orbper": 1.0,
+            "pl_orbpererr1": 0.1,
+            "pl_orbpererr2": -0.2,
+            "pl_orbperlim": 0,
+            "pl_orbsmax": None,
+            "pl_orbsmaxerr1": None,
+            "pl_orbsmaxerr2": None,
+            "pl_orbsmaxlim": None,
+            "st_mass": 0.1,
+            "st_masserr1": None,
+            "st_masserr2": None,
+            "st_masslim": 0,
+        }
+        rows = [dict(fixture, pl_name="TRAPPIST-1 " + c) for c in "bcdefgh"]
+
+        def fetch(spec, timeout):
+            return (
+                (canonical(rows), JSON_HEADERS)
+                if spec["provider"] == q.NASA
+                else fixtures(spec, timeout)
+            )
+
+        result = self.run_plan(ref, fetch)
+        job = next(j for j in result["jobs"] if j["provider"] == q.NASA)
+        self.assertEqual(len(job["records"]), 7)
+        self.assertEqual(job["records"][0]["match"], "EXACT_HOST_NAME")
+        self.assertEqual(
+            job["records"][0]["measurements"]["orbital_period_days"],
+            {"value": 1.0, "error_upper": 0.1, "error_lower": -0.2, "limit_flag": 0},
+        )
+        self.assertEqual(job["records"][0]["reference"], "Fixture author")
+        self.assertEqual(q.replay(self.vault, job["receipt"])["schema"], q.RECEIPT_V2)
+        entity = next(e for e in result["entities"] if e["candidate"] == "trappist-1")
+        self.assertEqual(entity["state"], "EXACT_HOST_NAME_CANDIDATE")
+        self.assertIn("not independent raw observations", result["scope"])
+        self.assertEqual(result["scientific_verdict"], "INSUFFICIENT_EVIDENCE_FOR_RELATIONSHIP")
+
+    def test_nasa_v1_plan_compatibility_and_query_safety(self):
+        question = "What is TRAPPIST-1?"
+        previous = q._plan(question, "2026-12-30T00:00:00Z", q.PLAN)
+        ref = self.vault.put(canonical(previous))
+        self.assertEqual(q.load_plan(self.vault, ref), previous)
+        self.assertNotIn(q.NASA, [j["provider"] for j in previous["jobs"]])
+        new = q.load_plan(self.vault, q.freeze(self.vault, question))
+        self.assertEqual(new["schema"], q.PLAN_V2)
+        spec = next(j for j in new["jobs"] if j["provider"] == q.NASA)
+        self.assertIn("select+top+65", spec["url"])
+        with self.assertRaises(ValueError):
+            q.request_spec(q.NASA, "kepler-22' or 1=1")
+
+    def test_nasa_invalid_or_overflow_source_never_no_match(self):
+        spec = q.request_spec(q.NASA, "trappist-1")
+        for body in (canonical([{}] * 65), canonical([{}]), canonical({"error": "unavailable"})):
+            with self.assertRaises(IntegrityError):
+                q.parse(spec, body)
+        self.assertEqual(q.parse(spec, b"[]"), [])
+
     def test_nonempty_invalid_source_not_no_match(self):
         ref = q.freeze(self.vault, "What is delta?")
 
@@ -136,6 +203,35 @@ class QuestionResearchTests(unittest.TestCase):
         self.assertEqual(gbif["state"], "FAILED")
         self.assertEqual(gbif["error"], "source-validation-failed")
         self.assertIsNotNone(gbif["receipt"])
+
+    def test_operator_archive_budget_preserves_checkpoint_without_fake_success(self):
+        ref = q.freeze(self.vault, "What is delta?")
+        with self.assertRaises(ValueError):
+            q.run(self.vault, ref, archive_bytes=0)
+        result = q.run(
+            self.vault,
+            ref,
+            limit=1,
+            timeout=2,
+            fetcher=fixtures,
+            clock=lambda: self.now,
+            archive_bytes=1,
+        )
+        first = result["jobs"][0]
+        self.assertEqual(first["state"], "PENDING")
+        self.assertEqual(first["error"], "archive-resource-failed")
+        self.assertIsNone(first["receipt"])
+        self.now += 10
+        resumed = q.run(
+            self.vault,
+            ref,
+            limit=1,
+            timeout=2,
+            fetcher=fixtures,
+            clock=lambda: self.now,
+            archive_bytes=q.MAX_TOTAL_BYTES,
+        )
+        self.assertEqual(resumed["jobs"][0]["state"], "COMPLETE")
 
     def test_peer_export_local_only(self):
         ref = q.freeze(self.vault, "What is Welwitschia mirabillis?")
