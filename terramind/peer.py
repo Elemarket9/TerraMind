@@ -157,10 +157,18 @@ def manifest_dependencies(m):
 
 def policy_check(m, noncommercial=False):
     if (
+        m.get("processing_level") == "reference-discovery-only"
+        or m["schema"] == "terramind.reference-discovery.v1"
+    ):
+        raise ValueError("Research references are local-only pending source-rights review")
+    if m["schema"].startswith("terramind.sentinel-") or "sentinel_catalog_page" in m:
+        raise ValueError("Sentinel product evidence is local-only pending source-rights review")
+    if (
         m["schema"].startswith(
             (
                 "terramind.online-research-",
                 "terramind.research-cycle-",
+                "terramind.coverage-",
                 "terramind.bio-lab-",
                 "terramind.bio-discovery.",
                 "terramind.planet-",

@@ -6,13 +6,13 @@ TerraMind is an independent scientific discovery project. Its mission is to lear
 
 > No theory is beyond questioning. No discovery is exempt from verification.
 
-## Experimental public alpha
+## Experimental public alpha 2
 
 TerraMind is Apache-2.0 research software. Install the core from this checkout
 with Python 3.10+ using `python -m pip install .`, or start the autonomous
 Linux research service with `docker compose up -d`. See
 [deployment](docs/AUTONOMOUS_SERVICE.md), [release instructions](docs/RELEASE.md)
-and the [changelog](CHANGELOG.md). The alpha can generate and test candidates;
+and the [changelog](CHANGELOG.md). See the [code-reading guide](docs/CODE_MAP.md) for the source architecture. The alpha can generate and test candidates;
 it does not establish novel discoveries without independent validation.
 
 ## Research principles
@@ -157,3 +157,17 @@ receipts, separates metadata, formal checks, simulations, and empirical
 observations, preserves blind spots, and generates a bounded investigation
 queue. Run `python -m terramind.service --vault /path/to/vault --coverage`
 to review the latest recorded service receipts.
+
+### BARSACK knowledge and learning
+
+See [persistent knowledge and evidence learning](docs/KNOWLEDGE.md) for local scoped evidence indexing, chronological model fitting, independent replay and gap assessment.
+
+### Sentinel science
+
+See [Sentinel acquisition, measurement adapters and replay](docs/SENTINEL.md).
+
+### BARSACK reference discovery
+
+See [gap-directed public reference discovery](docs/REFERENCE_DISCOVERY.md) for
+independent evidence-source search, replayable reference pages and research
+coverage gaps. Reference metadata cannot establish clinical or scientific claims.
