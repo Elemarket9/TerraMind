@@ -181,3 +181,5 @@ coverage gaps. Reference metadata cannot establish clinical or scientific claims
 
 Every distinct persistent DREAM assessment now requires a replay-verified lab
 receipt. See [automatic lab gate and reference context](docs/AUTOMATIC_LAB_GATE.md).
+
+For an unfamiliar public health topic, `terramind-learn ... ask "malaria and its cure" --reference-vault ./reference-vault` initiates a source lookup instead of requiring a preconfigured disease name.
