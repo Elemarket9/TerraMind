@@ -38,10 +38,12 @@ def _verified(vault, ref, schema):
     return vault.verify(ref)
 
 
-def _lane(vault, ref, plan, progress_schema, result_key):
+def _lane(vault, ref, plan, progress_schemas, result_key):
     if ref == plan:
         return []
-    m = _verified(vault, ref, progress_schema)
+    schema = vault.manifest(ref)["schema"]
+    require(schema in progress_schemas, "Research cycle reference schema mismatch")
+    m = _verified(vault, ref, schema)
     require(m["plan"] == plan, "Research cycle checkpoint belongs to another lane plan")
     return m[result_key]
 
@@ -57,8 +59,8 @@ def verify_links(vault, value):
         )
     else:
         plan = _verified(vault, value["plan"], PLAN)
-        _lane(vault, value["online"], plan["online"], online.PROGRESS, "results")
-        _lane(vault, value["portfolio"], plan["portfolio"], portfolio.PROGRESS, "summaries")
+        _lane(vault, value["online"], plan["online"], online.PROGRESS_SCHEMAS, "results")
+        _lane(vault, value["portfolio"], plan["portfolio"], (portfolio.PROGRESS,), "summaries")
 
 
 def freeze(vault, models=None, seeds=None, providers=None, rows=5, ocean=None, created_at=None):
@@ -89,15 +91,16 @@ def _prefix(vault, old, new):
     if old == new:
         return True
     m = vault.manifest(new)
-    if m["schema"] not in (online.PROGRESS, portfolio.PROGRESS):
+    if m["schema"] not in (*online.PROGRESS_SCHEMAS, portfolio.PROGRESS):
         return False
     if old == m["plan"]:
         return True
     prior = vault.manifest(old)
+    if m["schema"] in online.PROGRESS_SCHEMAS:
+        return prior["schema"] in online.PROGRESS_SCHEMAS and online.extends(vault, old, new)
     if prior["schema"] != m["schema"] or prior["plan"] != m["plan"]:
         return False
-    key = "results" if m["schema"] == online.PROGRESS else "summaries"
-    return m[key][: len(prior[key])] == prior[key]
+    return m["summaries"][: len(prior["summaries"])] == prior["summaries"]
 
 
 @contextmanager
@@ -208,7 +211,7 @@ def advance(
 def _replay_lanes(vault, state):
     if vault.manifest(state["portfolio"])["schema"] == portfolio.PROGRESS:
         portfolio.replay(vault, state["portfolio"])
-    if vault.manifest(state["online"])["schema"] == online.PROGRESS:
+    if vault.manifest(state["online"])["schema"] in online.PROGRESS_SCHEMAS:
         online.replay(vault, state["online"])
 
 
@@ -234,7 +237,14 @@ def status(vault, root):
     candidates = {}
     for job in o["jobs"]:
         for record in job["records"]:
-            item = candidates.setdefault(record["doi"], {"doi": record["doi"], "sources": []})
+            item = candidates.setdefault(
+                record["doi"],
+                {
+                    "doi": record["doi"],
+                    "evidence_kind": "BIBLIOGRAPHIC_METADATA_ONLY",
+                    "sources": [],
+                },
+            )
             item["sources"].append(
                 {
                     "domain": job["domain"],
@@ -245,6 +255,13 @@ def status(vault, root):
             )
     complete = p["complete"] and o["complete"]
     failed = sum(job["state"] == "FAILED" for job in o["jobs"])
+    metadata = [job for job in o["jobs"] if job["evidence_kind"] == "BIBLIOGRAPHIC_METADATA_ONLY"]
+    observed = sum(job["evidence_kind"] == "DECODED_OBSERVATIONS" for job in o["jobs"])
+    campaign_lanes = {}
+    for job in p["jobs"]:
+        if job["state"] == "RECORDED":
+            lane = job["lane"]
+            campaign_lanes[lane] = campaign_lanes.get(lane, 0) + 1
     return {
         "plan": plan,
         "checkpoint": root,
@@ -253,6 +270,16 @@ def status(vault, root):
         if complete
         else "IN_PROGRESS",
         "failed_online_jobs": failed,
+        "evidence_summary": {
+            "bibliographic_metadata_jobs": len(metadata),
+            "metadata_jobs_without_indexed_records": sum(not job["records"] for job in metadata),
+            "decoded_observation_jobs": observed,
+            "failed_online_jobs": failed,
+            "pending_online_jobs": sum(job["state"] == "PENDING" for job in o["jobs"]),
+            "recorded_campaigns_by_lane": campaign_lanes,
+            "claim_specific_evidence_binding": "NOT_BOUND_BY_THIS_CYCLE",
+            "empirical_confirmation": "NOT_ESTABLISHED_BY_THIS_CYCLE",
+        },
         "portfolio": p,
         "online": o,
         "candidate_catalogue": [candidates[k] for k in sorted(candidates)],

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 import ssl
+import sqlite3
 from http.client import IncompleteRead
 from urllib.error import URLError
 from email.message import Message
@@ -131,6 +132,70 @@ class OnlineResearchTests(unittest.TestCase):
             [completed[-1]],
         )
         self.assertEqual(online.retry_seconds("120"), 120)
+
+    def test_sparse_progress_skips_throttled_provider_and_resumes_legacy(self):
+        plan = self.freeze(["OCEAN", "SPACE"], ["crossref", "datacite"])
+        calls = []
+
+        def throttled(job, timeout, limit):
+            calls.append(job["provider"])
+            if job["provider"] == "crossref":
+                raise online.FetchError("http-429", True, 120)
+            return provider_payload(job, timeout, limit)
+
+        (first,) = online.advance(self.v, plan, limit=1, fetcher=throttled)
+        legacy_value = self.v.manifest(first)
+        legacy_value["schema"] = online.PROGRESS
+        legacy = self.v.publish_manifest(legacy_value)
+        self.assertEqual(online.replay(self.v, legacy), legacy)
+        database = self.v.root / "online-research.sqlite3"
+        with sqlite3.connect(database) as db:
+            db.execute("UPDATE progress SET checkpoint=? WHERE plan=?", (legacy, plan))
+
+        with patch.object(online.time, "sleep", return_value=None):
+            sparse = list(online.advance(self.v, legacy, limit=2, fetcher=throttled))[-1]
+        self.assertEqual(calls, ["crossref", "datacite", "datacite"])
+        snapshot = online.status(self.v, sparse)
+        self.assertEqual(snapshot["progress"], 3)
+        self.assertEqual(
+            [j["state"] for j in snapshot["jobs"]],
+            ["FAILED", "COMPLETED", "PENDING", "COMPLETED"],
+        )
+        self.assertEqual(snapshot["jobs"][1]["evidence_kind"], "BIBLIOGRAPHIC_METADATA_ONLY")
+        self.assertIsNotNone(snapshot["jobs"][1]["acquisition"])
+        self.assertEqual(snapshot["jobs"][2]["evidence_kind"], "NONE")
+        self.assertTrue(online.extends(self.v, legacy, sparse))
+        self.assertFalse(online.extends(self.v, sparse, legacy))
+        self.assertEqual(online.replay(self.v, sparse), sparse)
+
+        # The new schema must not weaken legacy prefix guarantees or accept
+        # duplicate job indexes with distinct valid STEP hashes.
+        altered = self.v.manifest(sparse)
+        altered["schema"] = online.PROGRESS
+        with self.assertRaises(IntegrityError):
+            online.replay(self.v, self.v.publish_manifest(altered))
+        altered = self.v.manifest(sparse)
+        changed = self.v.manifest(altered["results"][0])
+        changed["attempts"] = 2
+        other_step = self.v.publish_manifest(changed)
+        altered["results"].insert(1, other_step)
+        with self.assertRaises(IntegrityError):
+            online.replay(self.v, self.v.publish_manifest(altered))
+        altered = self.v.manifest(sparse)
+        altered["results"][0] = other_step
+        changed_checkpoint = self.v.publish_manifest(altered)
+        self.assertEqual(online.replay(self.v, changed_checkpoint), changed_checkpoint)
+        with self.assertRaisesRegex(IntegrityError, "Conflicting online checkpoint"):
+            list(online.advance(self.v, changed_checkpoint, fetcher=lambda *_: self.fail()))
+
+        with sqlite3.connect(database) as db:
+            db.execute("UPDATE cooldown SET until=0")
+        (final,) = online.advance(self.v, legacy, limit=1, fetcher=provider_payload)
+        self.assertTrue(online.extends(self.v, sparse, final))
+        self.assertTrue(online.status(self.v, final)["complete"])
+        self.assertEqual(online.replay(self.v, final), final)
+        self.assertEqual(online.status(self.v, plan)["checkpoint"], final)
+        self.assertEqual(online.status(self.v, sparse), snapshot)
 
     def test_bounded_retry_success_and_provider_error_archive(self):
         plan = self.freeze(providers=["crossref"])
