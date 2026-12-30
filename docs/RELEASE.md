@@ -1,7 +1,7 @@
 # Distributing TerraMind
 
-The experimental alpha uses version `0.2.0a1` (Python pre-release syntax) and
-Git tag `v0.2.0a1`. Apache-2.0 applies to project code; third-party datasets
+The experimental alpha uses version `0.2.0a2` (Python pre-release syntax) and
+Git tag `v0.2.0a2`. Apache-2.0 applies to project code; third-party datasets
 retain their own terms. Do not distribute research Vaults, user data or credentials.
 
 ## Build and verify
@@ -21,8 +21,8 @@ uses the standard library; see the optional requirements files for other engines
 
 ## GitHub
 
-After review, create a release from the verified main commit with tag
-`v0.2.0a1`, mark it as a pre-release, and attach the wheel, source tarball
+After review, create a pre-release from the verified main commit with tag
+`v0.2.0a2`, mark it as a pre-release, and attach the wheel, source tarball
 and SHA-256 checksums. Use the changelog as the release notes.
 
 ## PyPI
@@ -35,7 +35,7 @@ and upload only the verified distribution. Do not commit upload credentials.
 ## Container registries
 
 ```bash
-docker build -t terramind-research:0.2.0a1 .
+docker build -t terramind-research:0.2.0a2 .
 docker compose up -d
 docker compose ps
 ```

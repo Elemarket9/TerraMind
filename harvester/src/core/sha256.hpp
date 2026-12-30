@@ -10,7 +10,7 @@
 namespace terramind {
 
 class Sha256Hasher {
-public:
+  public:
     Sha256Hasher();
     ~Sha256Hasher();
 
@@ -25,7 +25,7 @@ public:
     static std::string hash_bytes(const void* data, std::size_t size);
     static std::string hash_file(const std::filesystem::path& path, int64_t* out_size = nullptr);
 
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
