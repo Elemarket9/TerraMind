@@ -69,7 +69,38 @@ services:
     extends:
       file: compose.sky.yaml
       service: sky-watch
+  sentinel-watch:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 150s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: ${TERRAMIND_SENTINEL_CPUS:-1.0}
+    mem_limit: ${TERRAMIND_SENTINEL_MEMORY:-512m}
+    pids_limit: 64
+    entrypoint: ["python", "-m", "terramind.sentinel_watch"]
+    command:
+      - "--vault"
+      - "/var/lib/terramind"
+      - "--max-bytes"
+      - "${TERRAMIND_SENTINEL_MAX_VAULT_BYTES:-2147483648}"
+    healthcheck:
+      disable: true
+    volumes:
+      - sentinel-vault:/var/lib/terramind
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 volumes:
+  sentinel-vault:
   sky-vault:
   dream-vault:
   terra-vault:

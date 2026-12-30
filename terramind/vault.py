@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
-import math
-from urllib.parse import urlsplit
+import shutil
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -31,6 +32,10 @@ def digest(data: bytes) -> str:
 
 class IntegrityError(ValueError):
     pass
+
+
+class VaultBusyError(IntegrityError):
+    """A concurrent writer owns the Vault; retry without discarding source state."""
 
 
 class Vault:
@@ -57,7 +62,7 @@ class Vault:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
-                raise IntegrityError("Vault already has a writer; retry after acquisition") from exc
+                raise VaultBusyError("Vault already has a writer; retry after acquisition") from exc
             yield
         finally:
             os.close(fd)
@@ -119,6 +124,43 @@ class Vault:
                 raise IntegrityError("Acquisition byte size mismatch")
         return self._write("manifests", canonical(value))
 
+    def publish_bounded_acquisition(self, payload: bytes, value: dict, max_total_bytes: int) -> str:
+        """Publish bytes and their manifest under one capacity-checked writer lock.
+
+        The pre-download estimate is not a reservation. Recheck the actual
+        storage increase while holding the same lock as other Vault writers.
+        This bounds this acquisition's commit, not subsequent unrelated writes.
+        """
+        self._validate_manifest(value)
+        if (
+            value["schema"] != "terramind.acquisition.v1"
+            or value["sha256"] != digest(payload)
+            or value["byte_size"] != len(payload)
+            or type(max_total_bytes) is not int
+            or max_total_bytes <= 0
+        ):
+            raise IntegrityError("Invalid bounded acquisition")
+        encoded = canonical(value)
+        with self._writer():
+            used = sum(
+                (Path(directory) / name).stat().st_size
+                for directory, _, names in os.walk(self.root, followlinks=False)
+                for name in names
+                if not (Path(directory) / name).is_symlink()
+            )
+            additional = sum(
+                len(data)
+                for kind, data in (("objects", payload), ("manifests", encoded))
+                if not self._path(kind, digest(data)).exists()
+            )
+            if (
+                used + additional > max_total_bytes
+                or shutil.disk_usage(self.root).free < additional
+            ):
+                raise ValueError("Vault archive capacity exhausted; preserve prior data")
+            self._write_locked("objects", payload)
+            return self._write_locked("manifests", encoded)
+
     @staticmethod
     def _validate_array(descriptor):
         sizes = {
@@ -156,6 +198,24 @@ class Vault:
     def _validate_manifest(value: dict) -> None:
         if not isinstance(value, dict):
             raise IntegrityError("Manifest must be an object")
+        if value.get("schema") in (
+            "terramind.sentinel-raster.v1",
+            "terramind.sentinel-raster-analysis.v1",
+        ):
+            from . import sentinel_raster
+
+            sentinel_raster.validate(value)
+            return
+        if value.get("schema") == "terramind.sentinel-netcdf.v1":
+            from . import sentinel_netcdf
+
+            sentinel_netcdf.validate(value)
+            return
+        if value.get("schema") == "terramind.sentinel-pod.v1":
+            from . import sentinel_pod
+
+            sentinel_pod.validate(value)
+            return
         if isinstance(value.get("schema"), str) and value["schema"].startswith(
             "terramind.research-cycle-"
         ):
@@ -694,6 +754,21 @@ class Vault:
 
     @staticmethod
     def _references(value: dict):
+        if value.get("schema") in (
+            "terramind.sentinel-raster.v1",
+            "terramind.sentinel-raster-analysis.v1",
+        ):
+            from . import sentinel_raster
+
+            yield from sentinel_raster.blob_refs(value)
+            return
+        if value.get("schema") == "terramind.sentinel-netcdf.v1":
+            from . import sentinel_netcdf
+
+            yield from sentinel_netcdf.blob_refs(value)
+            return
+        if value.get("schema") == "terramind.sentinel-pod.v1":
+            return
         if value["schema"].startswith(("terramind.online-research-", "terramind.research-cycle-")):
             return
         if value["schema"] in (
@@ -845,6 +920,30 @@ class Vault:
             size = self.verify_blob(ref)
             if manifest["schema"] == "terramind.acquisition.v1" and size != manifest["byte_size"]:
                 raise IntegrityError("Acquisition byte size mismatch")
+        if manifest["schema"] == "terramind.acquisition.v1" and any(
+            key.startswith("sentinel_") for key in manifest
+        ):
+            from .sentinel_source import verify_product_link
+
+            verify_product_link(self, manifest)
+        if manifest.get("schema") in (
+            "terramind.sentinel-raster.v1",
+            "terramind.sentinel-raster-analysis.v1",
+        ):
+            from . import sentinel_raster
+
+            sentinel_raster.verify_links(self, manifest)
+            return manifest
+        if manifest.get("schema") == "terramind.sentinel-netcdf.v1":
+            from . import sentinel_netcdf
+
+            sentinel_netcdf.verify_links(self, manifest)
+            return manifest
+        if manifest.get("schema") == "terramind.sentinel-pod.v1":
+            from . import sentinel_pod
+
+            sentinel_pod.verify_links(self, manifest)
+            return manifest
         if manifest["schema"].startswith("terramind.research-cycle-"):
             from .research_cycle import verify_links
 

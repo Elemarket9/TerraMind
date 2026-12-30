@@ -153,3 +153,7 @@ measurements do not establish independent real-world discovery.
 ### BARSACK knowledge and learning
 
 See [persistent knowledge and evidence learning](docs/KNOWLEDGE.md) for local scoped evidence indexing, chronological model fitting, independent replay and gap assessment.
+
+### Sentinel science
+
+See [Sentinel acquisition, measurement adapters and replay](docs/SENTINEL.md).
