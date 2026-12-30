@@ -231,3 +231,6 @@ harvester/build/
 
 # Dedicated astronomical archive survey state
 .terramind-sky/
+
+# Local private observational source snapshots and evidence (never publish).
+runtime-expansion/
