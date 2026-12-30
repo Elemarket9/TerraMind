@@ -176,3 +176,8 @@ See [Sentinel acquisition, measurement adapters and replay](docs/SENTINEL.md).
 See [gap-directed public reference discovery](docs/REFERENCE_DISCOVERY.md) for
 independent evidence-source search, replayable reference pages and research
 coverage gaps. Reference metadata cannot establish clinical or scientific claims.
+
+### Automatic virtual lab verification
+
+Every distinct persistent DREAM assessment now requires a replay-verified lab
+receipt. See [automatic lab gate and reference context](docs/AUTOMATIC_LAB_GATE.md).

@@ -59,6 +59,18 @@ FAMILIES = {
     "biodiversity_observations": (
         'TITLE_ABS:"biodiversity monitoring" AND TITLE_ABS:"observations"',
     ),
+    "abstract_biology_model": ('TITLE_ABS:"systems biology" AND TITLE_ABS:"model validation"',),
+    "formal_math": ('TITLE_ABS:"formal proof" AND TITLE_ABS:"verification"',),
+    "algorithm_correctness": ('TITLE_ABS:"algorithm verification" OR TITLE_ABS:"formal methods"',),
+    "physical_model": ('TITLE_ABS:"physical model" AND TITLE_ABS:"validation"',),
+    "ocean_model": ('TITLE_ABS:"ocean circulation" AND TITLE_ABS:"model validation"',),
+    "orbital_model": ('TITLE_ABS:"celestial mechanics" AND TITLE_ABS:"validation"',),
+    "earth_energy_model": ('TITLE_ABS:"Earth energy balance" AND TITLE_ABS:"observations"',),
+    "plant_water_model": ('TITLE_ABS:"plant water" AND TITLE_ABS:"model validation"',),
+    "ecosystem_model": ('TITLE_ABS:"ecosystem model" AND TITLE_ABS:"validation"',),
+    "solar_activity": ('TITLE_ABS:"solar activity" AND TITLE_ABS:"observations"',),
+    "earthquake_observations": ('TITLE_ABS:"earthquake observations" AND TITLE_ABS:"uncertainty"',),
+    "coastal_water_level": ('TITLE_ABS:"coastal water level" AND TITLE_ABS:"observations"',),
     "materials_model": ('TITLE_ABS:"materials discovery" AND TITLE_ABS:"reproducibility"',),
 }
 REFERENCES = {
@@ -395,8 +407,12 @@ def status(root, topic=None):
             report = replay(vault, row["address"])
             if (row["topic"], row["step"]) != (report["spec"]["topic"], report["spec"]["step"]):
                 raise IntegrityError("Reference index mismatch")
-            group = out.setdefault(row["topic"], {"pages": 0, "records": {}, "more_pages": 0})
+            group = out.setdefault(
+                row["topic"], {"pages": 0, "records": {}, "more_pages": 0, "receipt_refs": []}
+            )
             group["pages"] += 1
+            if len(group["receipt_refs"]) < 20:
+                group["receipt_refs"].append(row["address"])
             group["more_pages"] += int(report["result"]["more"])
             for record in report["result"]["records"]:
                 group["records"][record["identity"]] = record
@@ -407,6 +423,7 @@ def status(root, topic=None):
                     "pages": g["pages"],
                     "unique_references": len(g["records"]),
                     "more_pages": g["more_pages"],
+                    "receipt_refs": g["receipt_refs"],
                     "references": list(g["records"].values())[:20],
                     "status": "REFERENCES_FOUND_NOT_VALIDATED_EVIDENCE",
                 }
