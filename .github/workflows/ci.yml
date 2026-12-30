@@ -56,6 +56,7 @@ jobs:
           terramind-learn --help
           terramind-learn --vault "$(mktemp -d)" ask --help
           terramind-discover --help
+          terramind-profile --help
           terramind-discover --vault "$(mktemp -d)" --status
           terramind-learn --vault "$(mktemp -d)" coverage
           terramind-dream --vault "$(mktemp -d)" --status
