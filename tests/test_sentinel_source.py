@@ -63,6 +63,15 @@ class SentinelSources(unittest.TestCase):
         with self.assertRaises(IntegrityError):
             s.replay(self.v, s.Query("s2", START, END), result["page"])
 
+    def test_product_family_bound_and_empty_member_refused(self):
+        q = s.Query("s5p", START, END, family="L2__NO2")
+        self.assertIn("L2__NO2", q.url())
+        with self.assertRaises(ValueError):
+            s.Query("s5p", START, END, family="GRD").url()
+        for member in ("", "a/" * 17 + "x", "x" * 513):
+            with self.assertRaises(ValueError):
+                s.product_url(UID, member)
+
     def test_download_exact_catalogue_member_and_no_credentials_archived(self):
         q = s.Query("s2", START, END)
         ref = searcher(self.v, q)["page"]

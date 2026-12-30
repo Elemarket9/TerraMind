@@ -235,6 +235,63 @@ class SentinelRasterTests(unittest.TestCase):
         with self.assertRaisesRegex(IntegrityError, "comparable"):
             analyze(self.vault, shifted, past)
 
+    def test_public_stac_instant_and_asset_binding(self):
+        import json
+
+        from terramind.sentinel_raster import earthsearch_metadata
+
+        def remote(raw, uri, fmt):
+            local = self.vault.manifest(self.source(raw, provider="Element84-EarthSearch"))
+            return self.vault.publish_manifest(
+                {**local, "origin": "https", "source_uri": uri, "format": fmt}
+            )
+
+        prefix = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/fixture/"
+        band = prefix + "B11.tif"
+        scl = prefix + "SCL.tif"
+        item = {
+            "id": "fixture",
+            "collection": "sentinel-2-l2a",
+            "properties": {
+                "platform": "sentinel-2a",
+                "datetime": "2025-10-01T00:00:00Z",
+                "s2:product_type": "S2MSI2A",
+                "s2:processing_baseline": "05.12",
+                "proj:epsg": 32630,
+            },
+            "assets": {
+                "swir16": {
+                    "href": band,
+                    "proj:shape": [2, 2],
+                    "proj:transform": [20, 0, 500000, 0, -20, 1000000],
+                    "eo:bands": [{"name": "B11"}],
+                    "raster:bands": [{"scale": 0.0001, "offset": -0.1, "nodata": 0}],
+                },
+                "scl": {
+                    "href": scl,
+                    "proj:shape": [2, 2],
+                    "proj:transform": [20, 0, 500000, 0, -20, 1000000],
+                    "raster:bands": [{"nodata": 0}],
+                },
+            },
+        }
+        stac = remote(
+            json.dumps({"features": [item]}).encode(),
+            "https://earth-search.aws.element84.com/v1/search?collections=sentinel-2-l2a",
+            "stac-json",
+        )
+        meta = earthsearch_metadata(self.vault, stac, "fixture", "swir16")
+        self.assertEqual(meta["start"], meta["end"])
+        a = remote(self.tif([[2000, 3000], [0, 1000]], nodata=0), band, "sentinel-raster")
+        b = remote(self.tif([[4, 9], [4, 6]], dtype="uint8", nodata=0), scl, "sentinel-raster")
+        result = decode(self.vault, a, meta, b)
+        self.assertEqual(self.vault.verify(result)["usable_pixels"], 2)
+        self.assertEqual(replay(self.vault, result), result)
+        with self.assertRaisesRegex(IntegrityError, "STAC metadata"):
+            decode(self.vault, a, {**meta, "offset": "0"}, b)
+        with self.assertRaisesRegex(IntegrityError, "STAC band/quality"):
+            decode(self.vault, b, meta, a)
+
     def test_catalogue_bound_assets_reject_wrong_product_and_raw_grd(self):
         import json
 

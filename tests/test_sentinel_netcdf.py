@@ -160,6 +160,94 @@ class SentinelNetCDFTests(unittest.TestCase):
             self.numeric(ds, "time", ("time",), [0, 1, 2, 3], "seconds since 2000-01-01 00:00:00")
         return path.read_bytes()
 
+    def p4(self, mission="Sentinel-6A", mode="LR", defect=None):
+        path = self.root / "p4.nc"
+        with nc.Dataset(path, "w") as ds:
+            ds.mission_name = mission
+            ds.altimeter_sensor_name = "Poseidon-4" + ("Z" if defect == "sensor" else mission[-1])
+            ds.title = f"Altimeter L2 {mode} Short Time Critical"
+            ds.product_name = f"S6{mission[-1]}_P4_2__{mode}_STC_TEST.SAFE"
+            group = ds.createGroup("data_01")
+            group.createDimension("time", 8)
+            ku = group.createGroup("ku")
+            if defect == "dimension":
+                ku.createDimension("time", 8)
+            dims = ("time",)
+            self.numeric(
+                ku,
+                "ssha",
+                dims,
+                [1234, -2500, 60, 70, 80, 2147483647, 90, -5],
+                "m" if defect != "units" else "cm",
+                "i4",
+                2147483647,
+                0.0001,
+            )
+            self.numeric(
+                group,
+                "latitude",
+                dims,
+                [0, 30, 50, 60, 25, 0, 100, -1],
+                "degrees_north",
+                fill=-9999,
+            )
+            self.numeric(
+                group,
+                "longitude",
+                dims,
+                [0, 30, 200, 360, 10, 60, 2, 3],
+                "degrees_east",
+                fill=-9999,
+            )
+            self.numeric(
+                group,
+                "time",
+                dims,
+                range(8),
+                "seconds since 2000-01-01 00:00:00.0",
+                "f8",
+                fill=None if defect == "fill" else -9999,
+            )
+            for name, values, meaning in (
+                (
+                    "surface_classification_flag",
+                    [0, 1, 0, 0, 0, 0, 0, 0],
+                    "open_ocean land" if defect != "flag" else "land open_ocean",
+                ),
+                ("rain_flag", [0, 0, 1, 0, 0, 0, 0, 0], "no_rain rain"),
+                ("manoeuvre_flag", [0, 0, 0, 1, 0, 0, 0, 0], "no_manoeuvre manoeuvre"),
+            ):
+                var = self.numeric(group, name, dims, values, dtype="i1", fill=127)
+                var.flag_values = np.array([0, 1], dtype="i1")
+                var.flag_meanings = meaning
+            self.numeric(
+                ku, "range_ocean_numval", dims, [20, 20, 20, 20, 0, 20, 20, 20], "1", "i2", 32767
+            )
+        return path.read_bytes()
+
+    def test_s6_native_p4_ssha_grouped_quality_and_replay(self):
+        for mission, mode in (("Sentinel-6A", "LR"), ("Sentinel-6B", "HR")):
+            with self.subTest(mission=mission, mode=mode):
+                ref = self.acquisition(self.p4(mission, mode))
+                m = self.manifest(s.decode(self.vault, ref, "s6-p4-l2-ssha"))
+                self.assertEqual(m["platform"], mission)
+                self.assertEqual(m["usable_samples"], 2)
+                np.testing.assert_array_equal(self.array(m, "usable"), [1, 0, 0, 0, 0, 0, 0, 1])
+                self.assertAlmostEqual(self.array(m, "value")[0], 0.1234, places=6)
+                self.assertEqual(self.array(m, "value_present")[5], 0)
+                self.assertEqual(m["variables"]["value"]["name"], "/data_01/ku/ssha")
+                self.assertEqual(m["variables"]["rain"]["name"], "/data_01/rain_flag")
+                self.assertEqual(
+                    m["variables"]["range_count"]["name"], "/data_01/ku/range_ocean_numval"
+                )
+                sub = self.manifest(s.decode(self.vault, ref, "s6-p4-l2-ssha", start=6, count=2))
+                np.testing.assert_array_equal(self.array(sub, "usable"), [0, 1])
+
+    def test_p4_rejects_incompatible_layout_flags_and_identity(self):
+        for defect in ("dimension", "sensor", "units", "fill", "flag"):
+            with self.subTest(defect=defect), self.assertRaises((ValueError, s.IntegrityError)):
+                s.decode(self.vault, self.acquisition(self.p4(defect=defect)), "s6-p4-l2-ssha")
+
     def manifest(self, address):
         m = self.vault.verify(address)
         self.assertEqual(s.replay(self.vault, address), address)

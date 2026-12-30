@@ -32,6 +32,8 @@ MAX_CHUNK_BYTES = 64 * 1024 * 1024
 # S3 SLSTR L2 marine collection 3/4 PDFS (EUM/SEN3/SPE/22/1253377).
 # S5P NO2 PUM issue 4.2.0 (S5P-KNMI-L2-0021-MA) and PRF 02.05.00.
 # S3 / Jason-CS S6 Along-track L2P SLA Handbook (SALP-MU-P-EA-23014-CLS).
+# S6 native P4 L2 grouped product PFS EUM/LEO-JASCS/SPE/17/901187 v4B pp11-14,
+# GPFS 897975 v4 p18, and PGS 901321 v5 §§3.4.3, 3.5.3-4, 5.3.3, 5.3.8.
 PRODUCTS = {
     "s3-slstr-sst": {
         "field": "sea_surface_temperature",
@@ -62,6 +64,16 @@ PRODUCTS = {
         "units": ("m", "meters", "metres"),
         "policy": "validation_flag=0 (valid_data_over_ocean); finite unmasked value, coordinates and time.",
         "docs": "https://user.eumetsat.int/s3/eup-strapi-media/Along_track_Level_2_L2_P_SLA_Sentinel_3_Product_Handbook_3_3_9425e2580c.pdf",
+    },
+    "s6-p4-l2-ssha": {
+        "field": "ssha",
+        "quality": "surface_classification_flag",
+        "latitude": "latitude",
+        "longitude": "longitude",
+        "kind": "Sentinel-6 Poseidon-4 L2 1-Hz Ku-band corrected sea-surface-height anomaly relative to provider mean sea surface",
+        "units": ("m",),
+        "policy": "Conservative research subset: surface_classification_flag=0 (open ocean), rain_flag=0 (no rain), manoeuvre_flag=0 (no manoeuvre), range_ocean_numval>0 and finite unmasked values, coordinates and UTC time. Not full provider editing, independent ice clearance, or L2P validation.",
+        "docs": "https://user.eumetsat.int/s3/eup-strapi-media/Sentinel_6_Jason_CS_ALT_Level_2_Product_Generation_Specification_L2_ALT_PGS_V5_09f3679da5.pdf",
     },
     "s6-l2p-sla": {
         "field": "sea_level_anomaly",
@@ -123,6 +135,20 @@ VAR_ATTRS = (
     "quality_flag",
 )
 
+P4_GLOBAL_ATTRS = GLOBAL_ATTRS + (
+    "mission_name",
+    "altimeter_sensor_name",
+    "product_name",
+    "xref_mean_sea_surface_sol1",
+    "xref_ocean_tide_sol2",
+    "xref_processor_configuration",
+    "xref_orbit",
+)
+P4_VAR_ATTRS = VAR_ATTRS + (
+    "tai_utc_difference",
+    "leap_second",
+)
+
 
 def _bounded_attrs(var, names, np):
     result = {}
@@ -141,6 +167,27 @@ def _bounded_attrs(var, names, np):
 
 
 def _platform(product, metadata):
+    if product == "s6-p4-l2-ssha":
+        # GPFS identifies native P4 products by mission_name and sensor, not
+        # the separate L2P platform attribute. Bind mode to the product name.
+        mission = metadata.get("mission_name")
+        title = metadata.get("title")
+        name = metadata.get("product_name")
+        if (
+            mission not in ("Sentinel-6A", "Sentinel-6B")
+            or metadata.get("altimeter_sensor_name") != f"Poseidon-4{mission[-1]}"
+            or not isinstance(title, str)
+            or not isinstance(name, str)
+            or not any(
+                title.startswith(f"Altimeter L2 {mode} ")
+                and name.startswith(f"S6{mission[-1]}_P4_2__{mode}_")
+                for mode in ("LR", "HR")
+            )
+        ):
+            raise IntegrityError("Expected native Sentinel-6 Poseidon-4 L2 LR/HR product identity")
+        if "platform" in metadata and metadata["platform"] != mission:
+            raise IntegrityError("Conflicting native Sentinel-6 platform identity")
+        return mission
     native = metadata.get("platform")
     if not isinstance(native, str):
         raise IntegrityError("Sentinel native platform metadata is required")
@@ -304,16 +351,61 @@ def _read(var, selection, expected, vault, np):
     return data, good, native
 
 
+def _check_p4_flag_metadata(attrs, expected):
+    """Provider PGS fixes code zero; fail closed if a file contradicts it."""
+    if attrs.get("flag_masks") is not None:
+        raise ValueError("Unexpected P4 categorical flag bitmask")
+    codes = attrs.get("flag_values")
+    meanings = attrs.get("flag_meanings")
+    if codes is None and meanings is None:
+        return  # documented PGS mapping, not guessed from variable name
+    if isinstance(codes, str):
+        try:
+            codes = [int(x) for x in codes.replace(",", " ").split()]
+        except ValueError as exc:
+            raise ValueError("Invalid P4 native flag values") from exc
+    if (
+        not isinstance(codes, list)
+        or not all(type(x) is int for x in codes)
+        or len(set(codes)) != len(codes)
+        or codes.count(0) != 1
+        or not isinstance(meanings, str)
+        or len(meanings.split()) != len(codes)
+        or meanings.split()[codes.index(0)] not in expected
+    ):
+        raise ValueError("P4 native flag mapping contradicts the official zero-code interpretation")
+
+
 def _profile(dataset, product, np):
     spec = PRODUCTS[product]
-    meta = _bounded_attrs(dataset, GLOBAL_ATTRS, np)
+    meta = _bounded_attrs(
+        dataset, P4_GLOBAL_ATTRS if product == "s6-p4-l2-ssha" else GLOBAL_ATTRS, np
+    )
     platform = _platform(product, meta)
-    group = dataset.groups.get("PRODUCT") if product == "s5p-no2" else dataset
-    if group is None or spec["field"] not in group.variables:
+    if product == "s6-p4-l2-ssha":
+        group = dataset.groups.get("data_01")
+        band = group.groups.get("ku") if group is not None else None
+    else:
+        group = dataset.groups.get("PRODUCT") if product == "s5p-no2" else dataset
+        band = group
+    if group is None or band is None or spec["field"] not in band.variables:
         raise ValueError("Missing Sentinel documented product group or science field")
-    primary = group.variables[spec["field"]]
+    primary = band.variables[spec["field"]]
     dims, shape = tuple(primary.dimensions), tuple(primary.shape)
-    if product.endswith("l2p-sla"):
+    if product == "s6-p4-l2-ssha":
+        if (
+            dims != ("time",)
+            or len(shape) != 1
+            or "time" not in group.dimensions
+            or group.dimensions["time"].isunlimited()
+            or primary.get_dims()[0].group().path != "/data_01"
+            or primary.get_dims()[0].name != "time"
+            or len(group.dimensions["time"]) != shape[0]
+        ):
+            raise ValueError(
+                "Expected native one-Hz Ku-band P4 data on the common data_01 time dimension"
+            )
+    elif product.endswith("l2p-sla"):
         if dims != ("time",) or len(shape) != 1:
             raise ValueError("Expected one-dimensional along-track L2P SLA")
         if str(meta.get("processing_level", "")).upper() != "L2P":
@@ -360,12 +452,32 @@ def _decode(vault, acquisition_ref, product, member, start, count):
         variables = {}
 
         def read(key, name, source_dims, source_shape, selection, selected_shape, units=None):
-            var = _var(group, name, source_dims, source_shape, np)
+            native_group = group
+            if product == "s6-p4-l2-ssha" and key in ("value", "range_count"):
+                native_group = group.groups["ku"]
+            var = _var(native_group, name, source_dims, source_shape, np)
             if units is not None:
                 _unit(var, units, name)
-            attrs = _bounded_attrs(var, VAR_ATTRS, np)
+            attrs = _bounded_attrs(
+                var, P4_VAR_ATTRS if product == "s6-p4-l2-ssha" else VAR_ATTRS, np
+            )
+            native_name = name
+            if product == "s6-p4-l2-ssha":
+                native_name = f"{native_group.path}/{name}"
+                if var.get_dims()[0].group().path != "/data_01":
+                    raise ValueError(
+                        "P4 native variable does not use the shared one-Hz time dimension"
+                    )
+                if "_FillValue" not in attrs:
+                    raise ValueError("Missing explicit P4 native fill-value definition")
+                if key in ("quality", "rain", "manoeuvre", "range_count") and (
+                    np.dtype(var.dtype).kind not in "iu"
+                    or attrs.get("scale_factor", 1) != 1
+                    or attrs.get("add_offset", 0) != 0
+                ):
+                    raise ValueError("P4 categorical flags/range count must be unscaled integers")
             result, good, packed = _read(var, selection, selected_shape, vault, np)
-            variables[key] = {"name": name, "dimensions": list(source_dims), "attrs": attrs}
+            variables[key] = {"name": native_name, "dimensions": list(source_dims), "attrs": attrs}
             arrays[key + "_packed"] = packed
             arrays[key] = put_array(vault, result, np)
             arrays[key + "_present"] = put_array(vault, good.astype("u1"), np)
@@ -421,6 +533,35 @@ def _decode(vault, acquisition_ref, product, member, start, count):
             )
             time_good = bool(refgood[0]) & offsetgood[:, None]
             qpass = (quality > 0.75) & (quality <= 1)
+        elif product == "s6-p4-l2-ssha":
+            # Official PGS v5 §3.5.4, §5.3.3 and §3.4.3 respectively
+            # document code zero for open ocean, no rain and no manoeuvre.
+            # This explicitly conservative subset is only a starting screen,
+            # not the full mission cal/val editing criteria or L2P SLA QC.
+            _, time_good = read(
+                "time",
+                "time",
+                dims,
+                shape,
+                selector,
+                outshape,
+                ("seconds since 2000-01-01 00:00:00.0", "seconds since 2000-01-01 00:00:00"),
+            )
+            rain, rain_good = read("rain", "rain_flag", dims, shape, selector, outshape)
+            manoeuvre, manoeuvre_good = read(
+                "manoeuvre", "manoeuvre_flag", dims, shape, selector, outshape
+            )
+            range_count, range_good = read(
+                "range_count", "range_ocean_numval", dims, shape, selector, outshape, ("1", "count")
+            )
+            for key, meanings in {
+                "quality": ("open_ocean",),
+                "rain": ("no_rain",),
+                "manoeuvre": ("no_manoeuvre", "no_maneuver", "not_in_manoeuvre", "not_in_maneuver"),
+            }.items():
+                _check_p4_flag_metadata(variables[key]["attrs"], meanings)
+            qpass = (quality == 0) & rain_good & (rain == 0) & manoeuvre_good & (manoeuvre == 0)
+            qpass &= range_good & (range_count > 0)
         else:
             _, time_good = read("time", "time", dims, shape, selector, outshape)
             meanings = variables["quality"]["attrs"].get("flag_meanings", "")
@@ -437,7 +578,7 @@ def _decode(vault, acquisition_ref, product, member, start, count):
         if not isinstance(time_units, str) or " since " not in time_units:
             raise ValueError("Native CF time reference is missing")
         coords = latgood & longood & (latitude >= -90) & (latitude <= 90)
-        longitude_max = 360 if product.endswith("l2p-sla") else 180
+        longitude_max = 360 if product.endswith("l2p-sla") or product == "s6-p4-l2-ssha" else 180
         coords &= (longitude >= -180) & (longitude <= longitude_max)
         usable = value_good & qgood & qpass & coords & time_good
         arrays["usable"] = put_array(vault, usable.astype("u1"), np)
@@ -546,7 +687,7 @@ def validate_manifest(m):
         raise IntegrityError("Invalid Sentinel row selection")
     dims = m.get("native_dimensions")
     if (
-        m["product"].endswith("l2p-sla")
+        (m["product"].endswith("l2p-sla") or m["product"] == "s6-p4-l2-ssha")
         and (len(shape) != 1 or dims != ["time"])
         or m["product"] == "s5p-no2"
         and (len(shape) != 3 or dims != ["time", "scanline", "ground_pixel"])
@@ -574,6 +715,8 @@ def validate_manifest(m):
     keys = {"value", "quality", "latitude", "longitude", "time"}
     if len(shape) == 3:
         keys.add("time_offset")
+    if m["product"] == "s6-p4-l2-ssha":
+        keys.update(("rain", "manoeuvre", "range_count"))
     expected = {k + suffix for k in keys for suffix in ("", "_packed", "_present")}
     expected.update(("usable", "usable_value"))
     arrays = m.get("arrays")
@@ -591,6 +734,17 @@ def validate_manifest(m):
         "longitude": spec["longitude"],
         "time": "time",
     }
+    if m["product"] == "s6-p4-l2-ssha":
+        expected_native_names = {
+            "value": "/data_01/ku/ssha",
+            "quality": "/data_01/surface_classification_flag",
+            "latitude": "/data_01/latitude",
+            "longitude": "/data_01/longitude",
+            "time": "/data_01/time",
+            "rain": "/data_01/rain_flag",
+            "manoeuvre": "/data_01/manoeuvre_flag",
+            "range_count": "/data_01/ku/range_ocean_numval",
+        }
     if len(shape) == 3:
         expected_native_names["time_offset"] = (
             "delta_time" if m["product"] == "s5p-no2" else "sst_dtime"
@@ -612,6 +766,8 @@ def validate_manifest(m):
             expected_dims = dims[1:]
         if info["dimensions"] != expected_dims:
             raise IntegrityError("Invalid Sentinel variable dimension provenance")
+        if m["product"] == "s6-p4-l2-ssha" and "_FillValue" not in info["attrs"]:
+            raise IntegrityError("Missing P4 native fill-value provenance")
     software = m.get("software")
     if (
         not isinstance(software, dict)

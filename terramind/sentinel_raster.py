@@ -7,6 +7,7 @@ provider certification. Never infer calibration from a TIFF filename.
 """
 
 import itertools
+import json
 import math
 import re
 import warnings
@@ -59,7 +60,16 @@ _METADATA_FIELDS = {
     "quality_policy",
     "quality_source",
 }
-_METADATA_OPTIONAL = {"member", "quality_member", "window", "view_geometry"}
+_METADATA_OPTIONAL = {
+    "member",
+    "quality_member",
+    "window",
+    "view_geometry",
+    "stac_acquisition",
+    "stac_item",
+    "stac_asset",
+    "stac_grid",
+}
 _POLICY = (
     "Operator-supplied calibrated-product interpretation; source bytes verified by hash. "
     "No radiometric calibration of raw SAFE data, no claim of provider certification. "
@@ -127,7 +137,26 @@ def validate_metadata(meta):
             isinstance(s, str) and 0 < len(s.strip()) <= 2048 and not any(ord(c) < 32 for c in s),
             f"Missing or invalid {name}",
         )
-    _require(_time(meta["end"]) > _time(meta["start"]), "Invalid product observation interval")
+    stac_keys = {"stac_acquisition", "stac_item", "stac_asset", "stac_grid"}
+    if stac_keys & set(meta):
+        _require(
+            stac_keys <= set(meta)
+            and _address(meta["stac_acquisition"])
+            and meta["mission"] == "Sentinel-2"
+            and all(
+                isinstance(meta[k], str) and 0 < len(meta[k]) <= 256
+                for k in ("stac_item", "stac_asset")
+            )
+            and "member" not in meta
+            and "quality_member" not in meta,
+            "Invalid public STAC source declaration",
+        )
+    _require(
+        _time(meta["end"]) > _time(meta["start"])
+        or stac_keys <= set(meta)
+        and _time(meta["end"]) == _time(meta["start"]),
+        "Invalid product observation interval",
+    )
     scale, offset = _number(meta["scale"]), _number(meta["offset"])
     _require(scale > 0, "Calibration scale must be positive")
     _require(meta["unit"] == "1", "Only dimensionless calibrated power or reflectance supported")
@@ -231,7 +260,114 @@ def _source(vault, ref, member=None):
     return m, raw
 
 
-def _bind_product(vault, record, meta):
+def _stac(vault, ref, item_id, asset_key):
+    acquisition = vault.manifest(ref)
+    uri = urlsplit(acquisition.get("source_uri", ""))
+    _require(
+        acquisition.get("schema") == "terramind.acquisition.v1"
+        and acquisition.get("provider") == "Element84-EarthSearch"
+        and acquisition.get("origin") == "https"
+        and acquisition.get("format") == "stac-json"
+        and 0 < acquisition["byte_size"] <= 2 * 1024 * 1024
+        and uri.scheme == "https"
+        and uri.hostname == "earth-search.aws.element84.com"
+        and uri.path == "/v1/search"
+        and not uri.username
+        and not uri.password
+        and not uri.fragment
+        and uri.port in (None, 443),
+        "Require verified public Earth Search STAC acquisition",
+    )
+    vault.verify(ref)
+    from .ocean_observations import unique_object
+
+    page = json.loads(vault.get(acquisition["sha256"]), object_pairs_hook=unique_object)
+    _require(isinstance(page, dict), "Invalid STAC response")
+    rows = page.get("features", [])
+    _require(isinstance(rows, list) and 0 < len(rows) <= 100, "Invalid bounded STAC page")
+    items = [x for x in rows if x.get("id") == item_id and x.get("collection") == "sentinel-2-l2a"]
+    _require(len(items) == 1, "Expected exact unique Sentinel-2 L2A STAC item")
+    item = items[0]
+    props = item["properties"]
+    assets = item["assets"]
+    _require(props.get("s2:product_type") == "S2MSI2A", "Unsupported STAC product type")
+    data = assets[asset_key]
+    quality = assets["scl"]
+    for a in (data, quality):
+        u = urlsplit(a["href"])
+        _require(
+            u.scheme == "https"
+            and u.hostname
+            in {
+                "sentinel-cogs.s3.us-west-2.amazonaws.com",
+                "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com",
+            }
+            and not u.query
+            and not u.username
+            and not u.password
+            and not u.fragment
+            and u.port in (None, 443)
+            and u.path.endswith(".tif"),
+            "Expected public COG asset",
+        )
+    _require(
+        data["href"] != quality["href"]
+        and data["proj:shape"] == quality["proj:shape"]
+        and data["proj:transform"] == quality["proj:transform"],
+        "STAC quality grid mismatch",
+    )
+    rb = data["raster:bands"]
+    qb = quality["raster:bands"]
+    eb = data["eo:bands"]
+    _require(
+        len(rb) == len(qb) == len(eb) == 1 and rb[0].get("nodata") == qb[0].get("nodata") == 0,
+        "Unsupported STAC packed and quality band descriptors",
+    )
+    scale, offset = str(rb[0]["scale"]), str(rb[0]["offset"])
+    when = props["datetime"]
+    start = props.get("start_datetime") or when
+    end = props.get("end_datetime") or when
+    platform = props["platform"].upper().replace("SENTINEL-", "S")
+    return (
+        {
+            "mission": "Sentinel-2",
+            "platform": platform,
+            "product_type": "L2A",
+            "product_id": item_id,
+            "processing_baseline": props["s2:processing_baseline"],
+            "band": eb[0]["name"],
+            "quantity": "boa_reflectance",
+            "unit": "1",
+            "scale": scale,
+            "offset": offset,
+            "start": start,
+            "end": end,
+            "calibration_source": "Archived Earth Search STAC raster:bands scale and offset",
+            "quality_policy": "s2-scl-clear-land-water",
+            "quality_source": "Same STAC item SCL raster",
+            "stac_acquisition": ref,
+            "stac_item": item_id,
+            "stac_asset": asset_key,
+            "stac_grid": {
+                "shape": data["proj:shape"],
+                "transform": data["proj:transform"],
+                "epsg": props["proj:epsg"],
+            },
+        },
+        data["href"],
+        quality["href"],
+    )
+
+
+def earthsearch_metadata(vault, stac_acquisition, item, asset, *, window=None):
+    metadata, _, _ = _stac(vault, stac_acquisition, item, asset)
+    if window is not None:
+        metadata["window"] = window
+    validate_metadata(metadata)
+    return metadata
+
+
+def _bind_product(vault, record, meta, role):
     """Cross-check official catalogue linkage when available.
 
     A product fetched from CDSE cannot be re-labelled as a different mission,
@@ -239,6 +375,21 @@ def _bind_product(vault, record, meta):
     Authorized local exports lack this independent catalogue link and are
     explicitly retained as operator-attributed imports.
     """
+    if "stac_acquisition" in meta:
+        expected, data, quality = _stac(
+            vault, meta["stac_acquisition"], meta["stac_item"], meta["stac_asset"]
+        )
+        _require(
+            all(meta.get(k) == value for k, value in expected.items()),
+            "Declared calibration differs from archived STAC metadata",
+        )
+        _require(
+            record["provider"] == "Element84-EarthSearch"
+            and record["origin"] == "https"
+            and record["source_uri"] == (data if role == "data" else quality),
+            "Raster source URL differs from declared STAC band/quality asset",
+        )
+        return meta["stac_item"]
     if "sentinel_catalog_page" not in record:
         return None
     from .sentinel_source import Query
@@ -399,8 +550,8 @@ def decode(vault, acquisition, metadata, quality_acquisition=None):
     _require(
         source["provider"] == quality_source["provider"], "Measurement and mask provider mismatch"
     )
-    product = _bind_product(vault, source, metadata)
-    quality_product = _bind_product(vault, quality_source, metadata)
+    product = _bind_product(vault, source, metadata, "data")
+    quality_product = _bind_product(vault, quality_source, metadata, "quality")
     _require(
         product is None and quality_product is None or product == quality_product,
         "Measurement and quality product must have identical catalogue identity",
@@ -413,6 +564,27 @@ def decode(vault, acquisition, metadata, quality_acquisition=None):
         grid == qgrid and native["source_shape"] == qnative["source_shape"],
         "Quality mask grid differs; no resampling allowed",
     )
+    if "stac_grid" in metadata:
+        declared = metadata["stac_grid"]
+        _require(
+            declared["shape"] == native["source_shape"]
+            and len(declared["transform"]) == 6
+            and type(declared["epsg"]) is int,
+            "STAC raster dimensions/CRS mismatch",
+        )
+        row, col, _, _ = metadata.get("window", [0, 0, *native["source_shape"]])
+        transform = declared["transform"]
+        expected = list(transform)
+        expected[2] += transform[0] * col + transform[1] * row
+        expected[5] += transform[3] * col + transform[4] * row
+        _require(
+            all(
+                math.isclose(float(x), float(y), rel_tol=0, abs_tol=1e-7)
+                for x, y in zip(expected, grid["transform"])
+            )
+            and rasterio.crs.CRS.from_wkt(grid["crs_wkt"]).to_epsg() == declared["epsg"],
+            "STAC raster geographic transform differs from actual COG",
+        )
     scale, offset = float(_number(metadata["scale"])), float(_number(metadata["offset"]))
     if (native["embedded_scale"], native["embedded_offset"]) != (1.0, 0.0):
         _require(
@@ -709,6 +881,8 @@ def manifest_refs(manifest):
     if manifest["schema"] == SCHEMA:
         yield manifest["source_acquisition"]
         yield manifest["quality_acquisition"]
+        if "stac_acquisition" in manifest["metadata"]:
+            yield manifest["metadata"]["stac_acquisition"]
     else:
         yield manifest["target"]
         yield from manifest["history"]
@@ -722,17 +896,23 @@ def verify_links(vault, manifest):
     if manifest["schema"] == SCHEMA:
         meta = manifest["metadata"]
         linked_products = []
-        for ref, member, expected in (
-            (manifest["source_acquisition"], meta.get("member"), manifest["source_member_sha256"]),
+        for ref, member, expected, role in (
+            (
+                manifest["source_acquisition"],
+                meta.get("member"),
+                manifest["source_member_sha256"],
+                "data",
+            ),
             (
                 manifest["quality_acquisition"],
                 meta.get("quality_member"),
                 manifest["quality_member_sha256"],
+                "quality",
             ),
         ):
             record, raw = _source(vault, ref, member)
             _require(digest(raw) == expected, "Raster source bytes differ from declared member")
-            linked_products.append(_bind_product(vault, record, meta))
+            linked_products.append(_bind_product(vault, record, meta, role))
         _require(
             linked_products[0] == linked_products[1],
             "Measurement and quality product must have identical catalogue identity",

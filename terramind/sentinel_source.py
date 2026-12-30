@@ -125,10 +125,11 @@ def fetch(url, *, timeout, limit, token=None):
     opener = build_opener(catalog.NoRedirect())
     started = time.monotonic()
     for _ in range(4):
-        if time.monotonic() - started >= timeout:
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
             raise FetchError("deadline-exceeded", True)
         try:
-            with opener.open(Request(url, headers=headers), timeout=timeout) as response:
+            with opener.open(Request(url, headers=headers), timeout=remaining) as response:
                 if response.status != 200 or response.geturl() != url:
                     raise FetchError("unexpected-response")
                 kind = response.headers.get_content_type()
@@ -243,7 +244,13 @@ def product_url(product, member):
     if uid != product:
         raise ValueError("Product ID must be canonical UUID from the catalogue")
     url = f"{DOWNLOAD}({uid})"
-    if member:
+    if member is not None:
+        if (
+            not isinstance(member, str)
+            or not 1 <= len(member) <= 512
+            or len(member.split("/")) > 16
+        ):
+            raise ValueError("Invalid bounded CDSE member path")
         for piece in member.split("/"):
             if not NODE.fullmatch(piece) or piece in (".", ".."):
                 raise ValueError("Invalid explicit CDSE member path")
@@ -274,7 +281,7 @@ def retrieve(
         raise ValueError("Invalid expected SHA-256")
     entries = replay(vault, query, page)["entries"]
     record = next((r for r in entries if r["id"] == product), None)
-    if not record or record["online"] is False:
+    if not record or record["online"] is not True:
         raise ValueError("Select an online product in this verified catalogue page")
     if not member and type(record["size_reported"]) is int and record["size_reported"] > max_bytes:
         raise ValueError("Catalogue reports product exceeds byte cap; select a member")
@@ -358,7 +365,7 @@ def verify_product_link(vault, manifest):
         ):
             raise IntegrityError("Invalid Sentinel catalogue dependency")
         rows = replay(vault, query, page)["entries"]
-        if not any(r["id"] == product and r["online"] is not False for r in rows):
+        if not any(r["id"] == product and r["online"] is True for r in rows):
             raise IntegrityError("Product is not present in its archived catalogue")
     except (KeyError, TypeError, ValueError) as exc:
         raise IntegrityError("Invalid Sentinel product provenance") from exc

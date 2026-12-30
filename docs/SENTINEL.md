@@ -17,7 +17,7 @@ from catalogue records; they must be acquired under the provider's access terms.
 | Sentinel-2 | land/vegetation | native georeferenced L2A JP2 or calibrated BOA GeoTIFF with matching SCL clear-land/water mask; explicit scale and offset, no implicit resampling |
 | Sentinel-3 | oceans | documented SLSTR GHRSST SST and along-track L2P sea-level anomaly profiles |
 | Sentinel-5P | atmosphere | documented TROPOMI NO2 retrieval with QA and geolocation |
-| Sentinel-6 | oceans | documented EUMETSAT/CLS L2P SLA profile; not arbitrary native grouped P4 HR/LR products |
+| Sentinel-6 | oceans | documented EUMETSAT/CLS L2P SLA and native grouped P4 L2 HR/LR one-Hz Ku-band SSHA with conservative quality mask |
 | Precise orbit metadata | scientific image calibration | bounded Earth Explorer EOF orbit quality/coverage checks; separate historical Sentinel-6A SP3-d L40 profile (not S6B or arbitrary SP3) |
 
 S2 precise orbit archive availability is provider-dependent. Copernicus states
@@ -51,11 +51,36 @@ automatically downloads every product. Unsupported raw products fail closed.
 terramind-sentinel --vault ./sentinel-vault catalog-replay --lane s2 --start 2026-12-26T00:00:00Z --end 2026-12-27T00:00:00Z PAGE
 terramind-sentinel --vault ./sentinel-vault download --lane s2 --start 2026-12-26T00:00:00Z --end 2026-12-27T00:00:00Z PAGE PRODUCT_ID --member PRODUCT.SAFE/EXACT_MEMBER.tif
 terramind-sentinel --vault ./sentinel-vault decode-netcdf ACQUISITION s5p-no2 --count 100
+terramind-sentinel --vault ./sentinel-vault decode-netcdf ACQUISITION s6-p4-l2-ssha --count 100
 terramind-sentinel --vault ./sentinel-vault decode-pod ACQUISITION
 terramind-sentinel --vault ./sentinel-vault decode-raster ACQUISITION --metadata calibration.json --quality-acquisition QUALITY_ACQUISITION
 terramind-sentinel --vault ./sentinel-vault analyze-raster TARGET HISTORY1 HISTORY2 HISTORY3
 terramind-sentinel --vault ./sentinel-vault replay MANIFEST
 ```
+
+### Account-free Sentinel-2 COG route
+
+The public [Earth Search catalogue](https://element84.com/earth-search/) and
+[Sentinel-2 AWS Open Data COG archive](https://registry.opendata.aws/sentinel-2-l2a-cogs/)
+can be used without a Copernicus token. Use the native C++ Harvester to archive
+the lawful public STAC JSON search response and the exact same-item spectral COG
+and SCL COG URLs under provider `Element84-EarthSearch`. Preserve the metadata
+acquisition with format `stac-json`; preserve both raw raster acquisitions.
+Do not invent scale, offset or time interval. The CLI binds all three archived
+acquisitions by exact URLs and derives the calibration from the STAC raster
+extension. A STAC instant remains an instant; quality is applied before analysis.
+
+```sh
+terramind-sentinel --vault ./sentinel-vault decode-earthsearch STAC_ACQ ITEM_ID swir16 BAND_ACQ SCL_ACQ --window 100 100 512 512
+```
+
+A real, free Sentinel-2 smoke run with the C++ Harvester downloaded a B11 COG
+and matching SCL COG (58,884,172 bytes total), then decoded a preselected
+1,048,576-pixel window using archived scale 0.0001 and offset -0.1. Only 673
+pixels passed the strict clear-land/water quality filter. The decoder reproduced
+the content address exactly. This verifies genuine product access and the
+measurement/quality path, not a new environmental finding or independent
+radiometric certification.
 
 The raster metadata schema requires mission, platform, product_type, product_id,
 processing_baseline, band, quantity, unit, scale, offset, start/end, calibration_source,
@@ -76,8 +101,8 @@ units, metadata, masks and typed evidence; no unsupported cross-domain inference
 
 Actual Copernicus catalogues were queried for all five science missions and
 separate POD lanes. Nine requests succeeded: three records per science mission and three per S1/S3/S6 POD lane; S2 POD returned zero. Eight nonempty pages were truncated by the deliberate three-record bound. This proves metadata availability only. Deterministic
-synthetic product fixtures exercise the decoders; authenticated production
-downloads and physical calibration remain to be verified with valid CDSE access.
+synthetic product fixtures exercise the decoders; authenticated CDSE production
+downloads and independent physical calibration remain to be verified with valid CDSE access; public Sentinel-2 COG retrieval/replay was independently demonstrated.
 Sentinel product evidence is local-only pending source-rights review;
 no token, target coordinates or private evidence are included in code releases.
 Sources: [CDSE OData](https://documentation.dataspace.copernicus.eu/APIs/OData.html),

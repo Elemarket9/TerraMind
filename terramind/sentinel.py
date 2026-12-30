@@ -40,9 +40,22 @@ def main():
     q.add_argument("acquisition")
     q.add_argument("--metadata", type=Path, required=True)
     q.add_argument("--quality-acquisition")
+    q = sub.add_parser(
+        "decode-earthsearch", help="Decode public Sentinel-2 COGs using archived STAC calibration"
+    )
+    q.add_argument("stac_acquisition")
+    q.add_argument("item")
+    q.add_argument("asset")
+    q.add_argument("acquisition")
+    q.add_argument("quality_acquisition")
+    q.add_argument(
+        "--window", type=int, nargs=4, required=True, metavar=("ROW", "COL", "HEIGHT", "WIDTH")
+    )
     q = sub.add_parser("decode-netcdf")
     q.add_argument("acquisition")
-    q.add_argument("product", choices=("s3-slstr-sst", "s3-l2p-sla", "s5p-no2", "s6-l2p-sla"))
+    q.add_argument(
+        "product", choices=("s3-slstr-sst", "s3-l2p-sla", "s5p-no2", "s6-l2p-sla", "s6-p4-l2-ssha")
+    )
     q.add_argument("--member")
     q.add_argument("--start-row", type=int, default=0)
     q.add_argument("--count", type=int)
@@ -88,6 +101,13 @@ def main():
             json.loads(args.metadata.read_bytes()),
             quality_acquisition=args.quality_acquisition,
         )
+    elif args.command == "decode-earthsearch":
+        from . import sentinel_raster
+
+        metadata = sentinel_raster.earthsearch_metadata(
+            v, args.stac_acquisition, args.item, args.asset, window=args.window
+        )
+        result = sentinel_raster.decode(v, args.acquisition, metadata, args.quality_acquisition)
     elif args.command == "decode-netcdf":
         from . import sentinel_netcdf
 
