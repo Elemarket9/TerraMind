@@ -135,6 +135,15 @@ laboratory has its own durable frontier, replayable evidence and budget.
 
 ### Virtual Preclinical Lab
 
+The [preclinical evidence benchmark](docs/PRECLINICAL_EVIDENCE.md) adds a separate,
+replayable measurement-validation lane using an operator-authorized West African
+food-composition compilation. It freezes genus-disjoint training and holdout
+groups, compares a prespecified model with a training-only baseline, reports
+provenance gaps and sensitivity, and **cannot promote virtual lab results into
+biological or clinical validation**. Run the local benchmark with
+`terramind-preclinical` or `python -m terramind.preclinical_evidence`.
+
+
 The [reference cohort qualification lab](docs/VIRTUAL_PRECLINICAL_LAB.md)
 adds a separately versioned, independently verified experimental lane with
 paired control/marker cohorts in human-study and animal-study reference

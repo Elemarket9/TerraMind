@@ -503,6 +503,8 @@ def main(argv=None):
     p.add_argument("--backfill-per-lab", type=int, default=8)
     p.add_argument("--knowledge-vault", type=Path)
     p.add_argument("--reference-vault", type=Path)
+    p.add_argument("--preclinical-vault", type=Path)
+    p.add_argument("--preclinical-report")
     p.add_argument("--import-vault", type=Path)
     p.add_argument("--import-portfolio")
     a = p.parse_args(argv)
@@ -516,6 +518,11 @@ def main(argv=None):
         "Invalid DREAM budget or model",
     )
     require(bool(a.import_vault) == bool(a.import_portfolio), "Both import arguments required")
+    require(
+        bool(a.preclinical_vault) == bool(a.preclinical_report)
+        and (a.preclinical_report is None or a.lab_report),
+        "Preclinical evidence requires both arguments and --lab-report",
+    )
     os.umask(0o077)
     a.vault.mkdir(mode=0o700, parents=True, exist_ok=True)
     if a.lab_backfill:
@@ -526,7 +533,13 @@ def main(argv=None):
         print(
             json.dumps(
                 lab_gate.report(
-                    a.vault, a.models, a.knowledge_vault, a.reference_vault, rerun=a.verify
+                    a.vault,
+                    a.models,
+                    a.knowledge_vault,
+                    a.reference_vault,
+                    rerun=a.verify,
+                    preclinical_root=a.preclinical_vault,
+                    preclinical_report=a.preclinical_report,
                 ),
                 indent=2,
             )

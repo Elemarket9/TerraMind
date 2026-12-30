@@ -173,9 +173,29 @@ def context_by_topic(knowledge_root=None, reference_root=None):
     return observations, references
 
 
-def report(root, models, knowledge_root=None, reference_root=None, *, rerun=False):
+def report(
+    root,
+    models,
+    knowledge_root=None,
+    reference_root=None,
+    *,
+    rerun=False,
+    preclinical_root=None,
+    preclinical_report=None,
+):
     from .dream_loop import DB, shard
 
+    from . import preclinical_evidence
+
+    require(
+        bool(preclinical_root) == bool(preclinical_report),
+        "Both preclinical evidence arguments required",
+    )
+    evidence = (
+        preclinical_evidence.verify(Vault(preclinical_root), preclinical_report)
+        if preclinical_report is not None
+        else None
+    )
     observed, refs = context_by_topic(knowledge_root, reference_root)
     labs = []
     for model in models:
@@ -201,6 +221,9 @@ def report(root, models, knowledge_root=None, reference_root=None, *, rerun=Fals
                     else "REFERENCE_RESEARCH_REQUIRED",
                 }
             )
+            if model == "biology.virtual-preclinical-reference.v1":
+                value["preclinical_readiness"] = preclinical_evidence.readiness(evidence)
+                value["preclinical_benchmark_receipt"] = preclinical_report
             labs.append(value)
     return {
         "scope": SCOPE,
