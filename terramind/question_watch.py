@@ -8,7 +8,6 @@ import os
 import sqlite3
 import time
 from contextlib import closing, contextmanager
-from datetime import datetime
 
 from . import question_discovery as discovery
 from . import question_research as sources
@@ -117,7 +116,7 @@ def _history(vault, db, initial_plan, question, refresh_seconds):
         if row["number"] != number or (number == 1 and row["plan"] != initial_plan):
             raise IntegrityError("Question watch history has an invalid generation sequence")
         p = sources.load_plan(vault, row["plan"])
-        created_at = datetime.fromisoformat(p["created_at"])
+        created_at = sources.parse_question_timestamp(p["created_at"])
         if p["question"] != question or (previous is not None and previous["report"] is None):
             raise IntegrityError(
                 "Question watch history changed the question or skipped active work"
@@ -225,9 +224,9 @@ def watch(
                 fresh = sources.freeze(vault, question)
                 previous = sources.load_plan(vault, plan)
                 current = sources.load_plan(vault, fresh)
-                if current["question"] != question or datetime.fromisoformat(
+                if current["question"] != question or sources.parse_question_timestamp(
                     current["created_at"]
-                ) <= datetime.fromisoformat(previous["created_at"]):
+                ) <= sources.parse_question_timestamp(previous["created_at"]):
                     raise IntegrityError(
                         "Refreshed plan must be a newer instance of the same question"
                     )

@@ -34,6 +34,15 @@ class DatasetQuestionTests(unittest.TestCase):
         self.addCleanup(workspace.cleanup)
         self.vault = Vault(workspace.name)
 
+    def test_utc_timestamp_replay_on_python_310(self):
+        self.assertEqual(
+            q.parse_question_timestamp("2026-12-30T00:00:00Z"),
+            q.parse_question_timestamp("2026-12-30T00:00:00+00:00"),
+        )
+        for bad in (None, "2026-12-30T00:00:00", "2026-12-30T00:00:00ZZ"):
+            with self.assertRaises(ValueError):
+                q.parse_question_timestamp(bad)
+
     def test_query_preserves_joint_context_without_changing_old_plans(self):
         old = q._plan(self.QUESTION, "2026-12-30T00:00:00Z", q.PLAN)
         old_ref = self.vault.put(canonical(old))

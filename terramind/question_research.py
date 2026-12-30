@@ -359,14 +359,24 @@ def freeze(vault, question):
     return vault.put(canonical(_plan(question, utc())))
 
 
+def parse_question_timestamp(value):
+    """Accept the archived UTC Z representation on all supported Python versions."""
+    if not isinstance(value, str) or "Z" in value[:-1]:
+        raise ValueError("Invalid question timestamp")
+    # Python 3.10 does not accept Z in datetime.fromisoformat; do not change
+    # the original content-addressed timestamp or canonical object.
+    ts = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+    if ts.tzinfo is None or ts.utcoffset() is None:
+        raise ValueError("Missing timestamp timezone")
+    return ts
+
+
 def load_plan(vault, ref):
     p = json.loads(vault.get(ref))
     if not isinstance(p, dict) or p.get("schema") not in (PLAN, PLAN_V2, PLAN_V3):
         raise IntegrityError("Invalid question plan")
     try:
-        ts = datetime.fromisoformat(p["created_at"])
-        if ts.tzinfo is None or ts.utcoffset() is None:
-            raise ValueError("Missing timestamp timezone")
+        parse_question_timestamp(p["created_at"])
         expected = _plan(p["question"], p["created_at"], p["schema"])
     except (KeyError, TypeError, ValueError) as exc:
         raise IntegrityError("Invalid question plan") from exc
