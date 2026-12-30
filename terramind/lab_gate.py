@@ -182,10 +182,12 @@ def report(
     rerun=False,
     preclinical_root=None,
     preclinical_report=None,
+    factorial_root=None,
+    factorial_report=None,
 ):
     from .dream_loop import DB, shard
 
-    from . import preclinical_evidence
+    from . import factorial_evidence, preclinical_evidence
 
     require(
         bool(preclinical_root) == bool(preclinical_report),
@@ -194,6 +196,15 @@ def report(
     evidence = (
         preclinical_evidence.verify(Vault(preclinical_root), preclinical_report)
         if preclinical_report is not None
+        else None
+    )
+    require(
+        bool(factorial_root) == bool(factorial_report),
+        "Both factorial evidence arguments required",
+    )
+    measured_factorial = (
+        factorial_evidence.verify(Vault(factorial_root), factorial_report)
+        if factorial_report is not None
         else None
     )
     observed, refs = context_by_topic(knowledge_root, reference_root)
@@ -224,12 +235,27 @@ def report(
             if model == "biology.virtual-preclinical-reference.v1":
                 value["preclinical_readiness"] = preclinical_evidence.readiness(evidence)
                 value["preclinical_benchmark_receipt"] = preclinical_report
+                value["factorial_context"] = (
+                    "VERIFIED_PLANT_REFERENCE_NOT_PRECLINICAL_OR_THERAPEUTIC_VALIDATION"
+                    if measured_factorial is not None
+                    else "NO_VERIFIED_FACTORIAL_CONTEXT"
+                )
             labs.append(value)
     return {
         "scope": SCOPE,
         "total_tested": sum(x["tested"] for x in labs),
         "total_pending": sum(x["pending"] for x in labs),
         "labs": labs,
+        "measured_factorial": (
+            {
+                "model": measured_factorial["model"],
+                "report_sha256": factorial_report,
+                "summary": measured_factorial["summary"],
+                "scope": measured_factorial["scope"],
+            }
+            if measured_factorial is not None
+            else None
+        ),
     }
 
 

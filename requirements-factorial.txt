@@ -1,0 +1,2 @@
+# Optional pinned R-data decoder for the registered benign environmental benchmark.
+rdata==1.0.0
