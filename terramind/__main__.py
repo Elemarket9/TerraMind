@@ -528,6 +528,27 @@ def main(argv=None, *, private=False) -> int:
     sub.add_parser(
         "question-replay", help="Replay an individual question source receipt"
     ).add_argument("address")
+    weather_plan = sub.add_parser(
+        "question-weather-plan", help="Freeze a station weather association question"
+    )
+    weather_plan.add_argument("question")
+    weather_run = sub.add_parser(
+        "question-weather-run", help="Acquire real NOAA data and test the frozen question"
+    )
+    weather_run.add_argument("address")
+    weather_run.add_argument(
+        "--harvester", type=Path, default=Path("harvester/build/terramind_harvester")
+    )
+    weather_run.add_argument("--quota-bytes", type=int, default=1024**3)
+    weather_reuse = sub.add_parser(
+        "question-weather-analyze",
+        help="Investigate a new question from a previously verified native archive",
+    )
+    weather_reuse.add_argument("address")
+    weather_reuse.add_argument("source_report")
+    sub.add_parser(
+        "question-weather-replay", help="Replay the measured weather question report offline"
+    ).add_argument("address")
     investigate_question = sub.add_parser(
         "question-investigate", help="Acquire evidence and run registered question-specific tests"
     )
@@ -1521,6 +1542,37 @@ def main(argv=None, *, private=False) -> int:
                 from .research_cycle import replay
 
                 print("Reproduced:", replay(vault, args.address))
+            case (
+                "question-weather-plan"
+                | "question-weather-run"
+                | "question-weather-analyze"
+                | "question-weather-replay"
+            ):
+                from . import question_weather as weather_question
+
+                if args.command == "question-weather-plan":
+                    print(weather_question.freeze(vault, args.question))
+                elif args.command in ("question-weather-run", "question-weather-analyze"):
+                    if args.command == "question-weather-run":
+                        ref, result = weather_question.run(
+                            vault, args.address, args.harvester, args.quota_bytes
+                        )
+                    else:
+                        ref, result = weather_question.reuse(
+                            vault, args.address, args.source_report
+                        )
+                    print(
+                        json.dumps(
+                            {
+                                "report_sha256": ref,
+                                "report": weather_question.result_summary(vault, result),
+                            },
+                            indent=2,
+                        )
+                    )
+                else:
+                    result = weather_question.replay(vault, args.address)
+                    print(json.dumps(weather_question.result_summary(vault, result), indent=2))
             case "question-plan" | "question-run" | "question-status" | "question-replay":
                 from . import question_research as questions
 

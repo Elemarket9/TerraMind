@@ -14,6 +14,7 @@ import sys
 LOCAL_COMMANDS = frozenset(
     """
 ingest-ghcn ingest-ghcn-harvest verify manifest observations replay
+question-weather-plan question-weather-analyze question-weather-replay
 queue-status catalog-entries replay-catalog decode-glm join-scene
 replay-lightning decode-goes replay-raster analyze-raster replay-raster-analysis
 analyze analysis-results replay-analysis analyze-temporal associate-temporal
