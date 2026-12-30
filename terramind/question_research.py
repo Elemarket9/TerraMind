@@ -21,7 +21,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener
 
-from . import health_question as health
+from . import health_question as health, question_clinical as clinical
 from .catalog import NoRedirect, utc
 from .health_question import BLOCK
 from .online_research import FetchError, metadata_records, retry_seconds
@@ -33,13 +33,15 @@ PLAN_V2 = "terramind.question-plan.v2"
 RECEIPT_V2 = "terramind.question-receipt.v2"
 PLAN_V3 = "terramind.question-plan.v3"
 RECEIPT_V3 = "terramind.question-receipt.v3"
+PLAN_V4 = "terramind.question-plan.v4"
+RECEIPT_V4 = "terramind.question-receipt.v4"
 MAX_BYTES = 2 * 1024**2
 MAX_TOTAL_BYTES = 512 * 1024**2
 MAX_ATTEMPTS = 3
 PROVIDERS = ("crossref", "gbif", "openfda", "medlineplus")
 NASA = "nasa_exoplanet"
 DATASET = "datacite"
-ALL_PROVIDERS = (*PROVIDERS, NASA, DATASET)
+ALL_PROVIDERS = (*PROVIDERS, NASA, DATASET, *clinical.PROVIDERS)
 MAX_JOBS = 4 * len(ALL_PROVIDERS)
 NASA_ROW_LIMIT = 64
 NASA_FIELDS = (
@@ -225,6 +227,8 @@ def _dataset_term(question, terms):
 
 
 def request_spec(provider, term):
+    if provider in clinical.PROVIDERS:
+        return clinical.request_spec(provider, term)
     if provider == DATASET:
         if (
             not re.fullmatch(DATASET_QUERY_WORD + r"(?: " + DATASET_QUERY_WORD + r"){0,23}", term)
@@ -330,9 +334,16 @@ def _plan(question, created_at, schema=None):
             jobs.append(request_spec(provider, t))
     astro_terms = _astro_terms(question, terms)
     dataset_term = _dataset_term(question, terms)
+    symptoms = clinical.clinical_pair(question, terms)
     if schema is None:
-        schema = PLAN_V3 if dataset_term else PLAN_V2 if astro_terms else PLAN
-    if schema == PLAN_V3:
+        schema = (
+            PLAN_V4 if symptoms else PLAN_V3 if dataset_term else PLAN_V2 if astro_terms else PLAN
+        )
+    if schema == PLAN_V4:
+        if symptoms is None:
+            raise IntegrityError("V4 question requires a scoped public symptom relationship")
+        jobs.extend(request_spec(provider, symptoms) for provider in clinical.PROVIDERS)
+    elif schema == PLAN_V3:
         if dataset_term is None:
             raise IntegrityError("V3 question requires a scoped observational dataset query")
         jobs.extend(request_spec(NASA, t) for t in astro_terms)
@@ -373,7 +384,7 @@ def parse_question_timestamp(value):
 
 def load_plan(vault, ref):
     p = json.loads(vault.get(ref))
-    if not isinstance(p, dict) or p.get("schema") not in (PLAN, PLAN_V2, PLAN_V3):
+    if not isinstance(p, dict) or p.get("schema") not in (PLAN, PLAN_V2, PLAN_V3, PLAN_V4):
         raise IntegrityError("Invalid question plan")
     try:
         parse_question_timestamp(p["created_at"])
@@ -493,6 +504,8 @@ def parse(spec, body):
         raise IntegrityError("Unapproved question request")
     if not isinstance(body, bytes) or not 0 < len(body) <= MAX_BYTES:
         raise IntegrityError("Source payload exceeds bound")
+    if spec["provider"] in clinical.PROVIDERS:
+        return clinical.parse(spec, body)
     if spec["provider"] == NASA:
         return _parse_nasa(spec, body)
     if spec["provider"] == DATASET:
@@ -827,7 +840,9 @@ def _receipt(vault, plan, index, acquisition):
     except (ValueError, RecursionError):
         records, error = [], "source-validation-failed"
     return {
-        "schema": RECEIPT_V3
+        "schema": RECEIPT_V4
+        if spec["provider"] in clinical.PROVIDERS
+        else RECEIPT_V3
         if spec["provider"] == DATASET
         else RECEIPT_V2
         if spec["provider"] == NASA
@@ -842,7 +857,12 @@ def _receipt(vault, plan, index, acquisition):
 
 def replay(vault, ref):
     r = json.loads(vault.get(ref))
-    if not isinstance(r, dict) or r.get("schema") not in (RECEIPT, RECEIPT_V2, RECEIPT_V3):
+    if not isinstance(r, dict) or r.get("schema") not in (
+        RECEIPT,
+        RECEIPT_V2,
+        RECEIPT_V3,
+        RECEIPT_V4,
+    ):
         raise IntegrityError("Invalid question receipt")
     rebuilt = _receipt(vault, r["plan"], r["job_index"], r["acquisition"])
     if digest(canonical(rebuilt)) != ref:
@@ -1088,6 +1108,16 @@ def status(vault, ref, db=None):
             else ""
         ),
         "scientific_verdict": "INSUFFICIENT_EVIDENCE_FOR_RELATIONSHIP",
+        **(
+            {
+                "clinical_search": {
+                    "scope": clinical.SCOPE,
+                    "jobs": [r for r in results if r["provider"] in clinical.PROVIDERS],
+                }
+            }
+            if p["schema"] == PLAN_V4
+            else {}
+        ),
         **(
             {
                 "dataset_search": {

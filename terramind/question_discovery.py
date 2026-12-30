@@ -212,6 +212,11 @@ def _report(vault, snapshot_ref, *, publish):
         if design
         else "No claim-specific experiment or scientific discovery established.",
     }
+    if plan["schema"] == sources.PLAN_V4:
+        from .question_clinical import assess
+
+        out["clinical_assessment"] = assess(evidence)
+        out["scope"] = out["clinical_assessment"]["scope"]
     if plan["schema"] == sources.PLAN_V3:
         # Only replayed receipts enter the frozen report. A match is not a
         # measured dataset or a successful scientific experiment.

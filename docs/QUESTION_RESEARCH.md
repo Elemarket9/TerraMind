@@ -176,3 +176,66 @@ Final implementation checks on 30 December 2026:
 
 Separate offline CLI commands reproduced these reports. These are acquisition
 results, not validated underlying datasets or new scientific findings.
+
+## Phase 4: human symptom-association evidence
+
+For two supported, neutral symptom concepts asked as a relationship question
+(for example, "why constipation can cause headache"), version 4 question
+plans additionally search PubMed's human observational-study title index and
+Europe PMC's title-matched MED bibliography. The search pair is derived from
+the question, not a table of stored answers. Unsupported concepts and therapy
+questions do not activate this observational-only method. Earlier plan and
+receipt versions retain their original replay contracts.
+
+Both native HTTP responses are retained. Their filters, echoed query, counts,
+identity and result bounds must validate. The report cross-checks PMID
+identity, verifies human indexing and study-design metadata, excludes comments,
+case reports, reviews and intervention-trial publication types, and keeps
+unindexed/ambiguous records visible. Numeric observations mentioned in abstracts
+are indexed as **unbound fragments** with the original text digest, not assigned
+to a population, endpoint or direction without review. Multiple indexed
+records about the same PMID do not constitute independent replication. No
+abstract text or actionable treatment recommendations are returned in the
+report; the original evidence remains local in the Vault for rights review.
+
+Run using the usual question investigation CLI:
+
+```sh
+PLAN=$(terramind --vault ./clinical-question question-plan "why constipation can cause headache")
+terramind --vault ./clinical-question question-investigate "$PLAN" --follow
+terramind --vault ./clinical-question question-investigation-replay REPORT_SHA256
+```
+
+The `clinical_assessment` records source states, candidate PMIDs, evidence
+eligibility, reported numeric fragments, design limitations and competing
+causal explanations. It does not infer causation from title co-occurrence,
+pool heterogeneous outcomes, perform virtual clinical trials, or diagnose a
+person. The causal verdict remains `NOT_ESTABLISHED`; a study's design,
+comparators, temporality, confounding and original measurements need independent
+review. This is a study discovery/triage route, not a registered proof of
+biological mechanism. On a failed provider response, other sources still
+complete, and failed or absent index evidence is distinguished from no match.
+
+Provider query contracts:
+[NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25500/) and
+[Europe PMC web services](https://europepmc.org/RestfulWebService).
+
+Live verification on 30 December 2026:
+
+- "why constipation can cause headache": ten source jobs completed. PubMed
+  returned two human observational index leads; Europe PMC returned five
+  title matches. Two were locally classified as direct human observational
+  leads and both matched the same PubMed identities: PMID 30970128
+  (prospective indexing) and PMID 25417610 (cross-sectional/case-control
+  indexing). Two case-report/comment records were excluded and one record
+  lacking explicit human/design indexing remained unverified. The program
+  extracted unbound numeric fragments from the second eligible abstract,
+  without assigning clinical endpoints or inventing an estimate.
+  Report: `4b83f42d4629e79d3825418797ee5cbc4bff77875cb2058239a13a8cd23bff31`.
+- "Compare insomnia and fatigue": ten source jobs completed. Three Europe
+  PMC title matches had human observational indexing; none matched the bounded
+  PubMed result set, so there is no false cross-source corroboration. Report:
+  `8eeb7389891f22d3e2eef6d266f75a34c54668000a4fb200c66a2226e0482abe`.
+
+Both reports reproduced exactly from archived bytes in an independent offline
+CLI invocation. Neither report establishes any causal or clinical conclusion.
