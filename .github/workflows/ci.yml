@@ -54,6 +54,7 @@ jobs:
           terramind-sentinel-watch --help
           terramind-dream --help
           terramind-learn --help
+          terramind-learn --vault "$(mktemp -d)" ask --help
           terramind-discover --help
           terramind-discover --vault "$(mktemp -d)" --status
           terramind-learn --vault "$(mktemp -d)" coverage

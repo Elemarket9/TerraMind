@@ -425,7 +425,9 @@ def status(root, topic=None):
                     "more_pages": g["more_pages"],
                     "receipt_refs": g["receipt_refs"],
                     "references": list(g["records"].values())[:20],
-                    "status": "REFERENCES_FOUND_NOT_VALIDATED_EVIDENCE",
+                    "status": "REFERENCES_FOUND_NOT_VALIDATED_EVIDENCE"
+                    if g["records"]
+                    else "NO_REFERENCE_MATCH_IN_SAMPLED_PAGES",
                 }
                 for t, g in out.items()
             },
@@ -535,7 +537,9 @@ def advance(
                         "receipt": addr,
                         "references": len(report["result"]["records"]),
                         "more": report["result"]["more"],
-                        "status": "REFERENCES_FOUND_NOT_VALIDATED_EVIDENCE",
+                        "status": "REFERENCES_FOUND_NOT_VALIDATED_EVIDENCE"
+                        if report["result"]["records"]
+                        else "NO_REFERENCE_MATCH_ON_PAGE",
                     }
                 )
         return results
@@ -572,18 +576,20 @@ def main(argv=None):
     signal.signal(signal.SIGINT, halt)
     while not stop:
         try:
-            print(
-                json.dumps(
-                    advance(
-                        a.vault,
-                        a.knowledge_vault,
-                        topics=a.topics,
-                        budget=a.budget,
-                        stopped=lambda: stop,
-                    )
-                ),
-                flush=True,
+            results = advance(
+                a.vault,
+                a.knowledge_vault,
+                topics=a.topics,
+                budget=a.budget,
+                stopped=lambda: stop,
             )
+            if not stop:
+                from .health_question import retry_pending
+
+                results.extend(
+                    {"kind": "health-question-retry", **r} for r in retry_pending(a.vault)
+                )
+            print(json.dumps(results), flush=True)
         except (BlockingIOError, sqlite3.OperationalError):
             print("reference discovery deferred: local worker busy", flush=True)
         if a.once:

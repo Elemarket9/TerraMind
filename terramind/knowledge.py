@@ -682,7 +682,13 @@ def coverage(db, local):
 
 def query(db, local, topic):
     if topic not in {item for items in DOMAINS.values() for item in items}:
-        raise ValueError("Unknown competency; no claim of universal knowledge")
+        return {
+            "topic": topic,
+            "status": "UNREGISTERED_COMPETENCY_DISCOVERY_REQUIRED",
+            "evidence_count": 0,
+            "evidence": [],
+            "scope": SCOPE,
+        }
     evidence = [r for r in _checked_receipts(db, local) if r["topic"] == topic]
     methods = COMMON_METHODS.get(topic, ())
     links = [
@@ -721,7 +727,15 @@ def main(argv=None):
     q = sub.add_parser("query")
     q.add_argument("topic")
     q.add_argument("--reference-vault", type=Path, help="Separate reference discovery index")
+    a = sub.add_parser("ask", help="Find a public health reference when knowledge is missing")
+    a.add_argument("question")
+    a.add_argument("--reference-vault", type=Path, required=True)
     args = p.parse_args(argv)
+    if args.command == "ask":
+        from .health_question import ask
+
+        print(json.dumps(ask(args.reference_vault, args.question), indent=2, sort_keys=True))
+        return
     local = Vault(args.vault)
     with closing(open_db(args.vault)) as db:
         if args.command == "coverage":

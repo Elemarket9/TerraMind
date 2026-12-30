@@ -70,3 +70,29 @@ GHCN daily maximum temperature (20,000 bounded recent rows). All three fitted
 candidates failed the strict holdout gate and were preserved as negative results.
 This is genuine fitted-model work against actual observations, not a new law.
 Synthetic unit fixtures demonstrate the mechanics, not new scientific evidence.
+
+## Ask an unfamiliar health question
+
+Unlike a read-only competency query, an explicit health question may trigger
+a real source lookup:
+
+```sh
+terramind-learn --vault ./knowledge-vault ask "what is malaria and its cure" --reference-vault ./reference-vault
+terramind-learn --vault ./knowledge-vault ask "tell me about sickle cell disease" --reference-vault ./reference-vault
+```
+
+The question is reduced to short non-operational public topic keywords, not
+matched against a disease-name allowlist. TerraMind searches the documented
+[MedlinePlus Web Service](https://medlineplus.gov/about/developers/webservices/),
+binds the exact returned topic to the source, and independently replays the
+archived XML. It identifies a matching educational summary and official
+public-health treatment/diagnosis resource links without following arbitrary
+external links. Results are credited to MedlinePlus, National Library of
+Medicine; no endorsement is implied. A nonmatching result remains explicitly
+unresolved. No patient information or treatment prescriptions should be
+submitted. Source context does not change the validated scientific evidence
+status or establish a cure. User-triggered lookups persist in a separate
+question queue; a busy worker or source cooldown defers the work, and the
+reference worker retries one due unanswered question per cycle. The regular
+knowledge query remains read-only and reports unregistered competencies as a
+typed evidence gap instead of crashing.
