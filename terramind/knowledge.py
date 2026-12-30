@@ -711,6 +711,17 @@ def query(db, local, topic):
     }
 
 
+def ask_with_profile(reference_root, question, profile_root=None):
+    from .health_question import ask, keywords
+
+    result = ask(reference_root, question)
+    if profile_root is not None:
+        from .disease_profile import latest
+
+        result["disease_profile"] = latest(Vault(profile_root), keywords(question))
+    return result
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--vault", type=Path, required=True, help="Private persistent knowledge vault")
@@ -730,11 +741,16 @@ def main(argv=None):
     a = sub.add_parser("ask", help="Find a public health reference when knowledge is missing")
     a.add_argument("question")
     a.add_argument("--reference-vault", type=Path, required=True)
+    a.add_argument("--profile-vault", type=Path)
     args = p.parse_args(argv)
     if args.command == "ask":
-        from .health_question import ask
-
-        print(json.dumps(ask(args.reference_vault, args.question), indent=2, sort_keys=True))
+        print(
+            json.dumps(
+                ask_with_profile(args.reference_vault, args.question, args.profile_vault),
+                indent=2,
+                sort_keys=True,
+            )
+        )
         return
     local = Vault(args.vault)
     with closing(open_db(args.vault)) as db:

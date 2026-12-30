@@ -11,6 +11,7 @@ adapters can be registered without claiming universal knowledge.
 terramind-profile --vault ./profile-vault --topic malaria
 terramind-profile --vault ./profile-vault --latest malaria
 terramind-profile --vault ./profile-vault --replay RECEIPT_SHA256
+terramind-learn --vault ./knowledge-vault ask "malaria and its cure" --reference-vault ./reference-vault --profile-vault ./profile-vault
 ```
 
 The profile uses:

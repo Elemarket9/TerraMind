@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from terramind import disease_profile as d
-from terramind import peer
+from terramind import knowledge, peer
 from terramind.vault import IntegrityError, Vault, canonical
 
 
@@ -113,6 +113,18 @@ class ProfileTest(unittest.TestCase):
             result["profile"]["coverage"]["population_burden"], "UNRESOLVED_NO_VALIDATED_EVIDENCE"
         )
         self.assertEqual(d.latest(self.v, "malaria")["receipt"], result["receipt"])
+
+    def test_question_can_recover_durable_profile(self):
+        with patch.object(
+            d.health_question, "ask", return_value={"status": "PUBLIC_HEALTH_REFERENCE_FOUND"}
+        ):
+            result = d.run(self.v, "malaria", fetcher=lambda key: SOURCES[key])
+            answer = knowledge.ask_with_profile(self.v.root, "malaria and its cure", self.v.root)
+        self.assertEqual(answer["disease_profile"]["receipt"], result["receipt"])
+        self.assertEqual(
+            answer["disease_profile"]["profile"]["coverage"]["new_therapy_evidence"],
+            "UNRESOLVED_NO_VALIDATED_EVIDENCE",
+        )
 
     def test_unsupported_topic_uses_generic_reference_not_claim(self):
         with patch.object(
