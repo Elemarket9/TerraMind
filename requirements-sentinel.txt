@@ -1,0 +1,3 @@
+# Optional Sentinel scientific readers. Catalogue acquisition is stdlib-only.
+-r requirements-satellite.txt
+rasterio==1.4.4

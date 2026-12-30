@@ -152,3 +152,19 @@ discoveries. New candidate generation and real-world independent validation
 are limited to implemented evidence pipelines. Continued research is not
 a guarantee of novelty. No cloud account or running server is created by
 these deployment files.
+
+The live empirical portfolio also acquires the NOAA NDBC standard meteorological
+product at pilot station 46042 and runs the hourly temperature EAGLE EYE adapter.
+The same source bytes are used for the archive summary and anomaly analysis,
+with durable receipts and existing provider cooldowns. The manual
+`buoy-acquire STATION` command supports other station identifiers. The
+autonomous portfolio currently has one fixed NDBC pilot station; it is not a
+worldwide buoy survey. A short snapshot is retained without a screen if it
+cannot support chronological partitions.
+
+New live empirical reports use algorithm v2: coastal observations with no
+verified usable rows are marked insufficient rather than falling back to
+preliminary or flagged readings. v1 historical receipts remain reproducible.
+The disclosure dossier verifies live receipts before showing results, and
+training export rejects non-reproducible live reports and excludes legacy
+all-unverified coastal reports.

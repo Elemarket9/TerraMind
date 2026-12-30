@@ -11,7 +11,7 @@ from decimal import Decimal, localcontext
 from itertools import combinations
 import json
 
-from . import challenger, ocean_observations, temporal
+from . import challenger, ocean, ocean_observations, temporal
 from .anomaly import MAD_NORMAL_SCALE
 from .invention import address, exact_int, keys, require
 from .vault import canonical, digest
@@ -67,6 +67,16 @@ def load(vault, ref):
         require(bool(points), "No usable daily observations")
         unit = source["unit"] if schema == "terramind.temporal.v1" else source["series"]["unit"]
         return Series(identity, "provider-date", unit, min(points), max(points) + 1, points)
+    if schema == ocean.SCHEMA:
+        first, stop, values = ocean.hourly_series(vault, ref)
+        return Series(
+            "ndbc:" + source["station"].lower() + ":wt-median",
+            "utc-hourly-ndbc",
+            "degC",
+            first,
+            stop,
+            values,
+        )
     if schema == ocean_observations.SCHEMA:
         ocean_observations.replay(vault, ref)
         points = {}
@@ -154,7 +164,8 @@ def validate(m):
         "Invalid EAGLE EYE sources",
     )
     require(
-        m["axis"] in ("provider-date", "utc-six-minute", "kepler-native-cadence"),
+        m["axis"]
+        in ("provider-date", "utc-six-minute", "kepler-native-cadence", "utc-hourly-ndbc"),
         "Invalid measurement axis",
     )
     bounds = m["bounds"]
@@ -232,6 +243,7 @@ def verify_links(vault, m):
                     "terramind.temporal.v1",
                     "terramind.daily-series.v1",
                     ocean_observations.SCHEMA,
+                    ocean.SCHEMA,
                     "terramind.kepler.v1",
                 ),
                 "Unsupported scientific dependency",

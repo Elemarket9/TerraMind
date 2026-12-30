@@ -1,6 +1,7 @@
 """NDBC public realtime surface-temperature observations; never a biology model."""
 
 from datetime import datetime, timezone
+from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 import re
@@ -15,7 +16,7 @@ MAX_BYTES = 5_000_000
 MAX_ROWS = 50_000
 
 
-def parse(data):
+def _measurements(data):
     require(len(data) <= MAX_BYTES, "NDBC data exceeds source budget")
     lines = data.decode("ascii").splitlines()
     require(2 < len(lines) <= MAX_ROWS + 2, "Invalid NDBC row count")
@@ -57,6 +58,11 @@ def parse(data):
         counts["eligible"] += 1
         rows.append((t, v))
     rows.sort()
+    return counts, seen, rows
+
+
+def parse(data):
+    counts, seen, rows = _measurements(data)
     vals = [v for _, v in rows]
     result = {
         "counts": counts,
@@ -136,3 +142,86 @@ def replay(vault, a):
     m = vault.verify(a)
     require(m["schema"] == SCHEMA, "Expected NDBC summary")
     return a
+
+
+def hourly_series(vault, ref):
+    """Observed hourly medians, not interpolated or provider-certified means."""
+    summary = vault.verify(ref)
+    require(summary["schema"] == SCHEMA, "Expected NDBC summary")
+    acquisition = vault.verify(summary["source"])
+    _, seen, rows = _measurements(vault.get(acquisition["sha256"]))
+
+    def tick(stamp):
+        t = datetime.fromisoformat(stamp)
+        return t.toordinal() * 24 + t.hour
+
+    groups = defaultdict(list)
+    for stamp, value in rows:
+        groups[tick(stamp)].append(value)
+    values = {}
+    for hour, samples in groups.items():
+        samples.sort()
+        n = len(samples)
+        values[hour] = (samples[(n - 1) // 2] + samples[n // 2]) / 2
+    return min(map(tick, seen)), max(map(tick, seen)) + 1, values
+
+
+def source_url(station):
+    require(
+        isinstance(station, str) and re.fullmatch(r"[A-Za-z0-9]{4,6}", station),
+        "Invalid NDBC station identifier",
+    )
+    return f"https://www.ndbc.noaa.gov/data/realtime2/{station.lower()}.txt"
+
+
+def acquire(vault, station, timeout=20, fetcher=None):
+    """Bounded, rate-limited retrieval of the NDBC realtime standard product."""
+    import time
+    import uuid
+    from . import online_research as online
+    from .catalog import utc
+
+    url = source_url(station)
+    require(type(timeout) is int and 2 <= timeout <= 30, "Invalid NDBC timeout")
+    fetcher = fetcher or online.fetch
+    with online._run_state(vault) as db:
+        wait = online._cooldown(db, "ndbc")
+        if wait > 5:
+            raise online.FetchError("provider-cooldown", True, int(wait) + 1)
+        if wait:
+            time.sleep(wait)
+        online._pace(db, "ndbc", 2.0)
+        started = utc()
+        try:
+            raw, headers = fetcher({"provider": "ndbc", "url": url}, timeout, MAX_BYTES)
+        except online.FetchError as exc:
+            if exc.retryable:
+                online._pace(db, "ndbc", max(2, exc.retry_after or 2))
+            raise
+        require(
+            isinstance(raw, bytes) and 0 < len(raw) <= MAX_BYTES,
+            "NDBC response exceeds source budget",
+        )
+        acquisition = vault.publish_manifest(
+            {
+                "schema": "terramind.acquisition.v1",
+                "acquisition_id": uuid.uuid4().hex,
+                "started_at": started,
+                "acquired_at": utc(),
+                "origin": "https",
+                "metadata_origin": "operator_supplied",
+                "source_uri": url,
+                "provider": "NOAA-NDBC",
+                "dataset_version": "realtime2-standard-meteorological",
+                "format": "text",
+                "rights": "Review NOAA NDBC data terms before redistribution",
+                "processing_level": "realtime buoy observations",
+                "content_type": headers.get("content-type", ""),
+                "etag": headers.get("etag", ""),
+                "last_modified": headers.get("last-modified", ""),
+                "expected_sha256": None,
+                "byte_size": len(raw),
+                "sha256": vault.put(raw),
+            }
+        )
+        return summarize(vault, acquisition)

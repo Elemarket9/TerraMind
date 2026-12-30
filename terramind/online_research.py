@@ -430,16 +430,27 @@ def fetch(job, timeout, limit):
         "koi": "https://exoplanetarchive.ipac.caltech.edu/TAP/sync",
         "usgs": "https://earthquake.usgs.gov/fdsnws/event/1/query",
     }
-    require(job.get("provider") in endpoints, "Unapproved online provider")
-    allowed, actual = urlsplit(endpoints[job["provider"]]), urlsplit(url)
-    require(
-        actual.scheme == "https"
-        and actual.netloc == allowed.netloc
-        and actual.path == allowed.path
-        and not actual.fragment
-        and actual.query,
-        "Unapproved online endpoint",
-    )
+    is_ndbc = job.get("provider") == "ndbc"
+    actual = urlsplit(url)
+    if is_ndbc:
+        from .ocean import SOURCE, source_url
+
+        match = SOURCE.fullmatch(actual.path)
+        require(
+            match is not None and url == source_url(match.group(1)) and 0 < limit <= 5_000_000,
+            "Unapproved NDBC endpoint or budget",
+        )
+    else:
+        require(job.get("provider") in endpoints, "Unapproved online provider")
+        allowed = urlsplit(endpoints[job["provider"]])
+        require(
+            actual.scheme == "https"
+            and actual.netloc == allowed.netloc
+            and actual.path == allowed.path
+            and not actual.fragment
+            and actual.query,
+            "Unapproved online endpoint",
+        )
     if job["provider"] == "gbif":
         from .biodiversity_records import request_year
 
@@ -459,7 +470,7 @@ def fetch(job, timeout, limit):
         url,
         headers={
             "User-Agent": "TerraMind/1.0 (https://github.com/Elemarket9/TerraMind)",
-            "Accept": "application/json",
+            "Accept": "text/plain" if is_ndbc else "application/json",
             "Accept-Encoding": "identity",
         },
     )
@@ -472,9 +483,8 @@ def fetch(job, timeout, limit):
                 raise FetchError("unexpected-response")
             content_type = response.headers.get_content_type()
             if (
-                "json" not in content_type
-                or response.headers.get("Content-Encoding", "identity") != "identity"
-            ):
+                content_type != "text/plain" if is_ndbc else "json" not in content_type
+            ) or response.headers.get("Content-Encoding", "identity") != "identity":
                 raise FetchError("unsupported-content")
             advertised = response.headers.get("Content-Length")
             if advertised is not None and (not advertised.isdecimal() or int(advertised) > limit):
