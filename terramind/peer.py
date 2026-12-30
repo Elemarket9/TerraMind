@@ -166,6 +166,11 @@ def policy_check(m, noncommercial=False):
         "terramind.reference-factorial-report.v1",
     ):
         raise ValueError("Research references are local-only pending source-rights review")
+    if m["schema"].startswith("terramind.question-") or m.get("format") in (
+        "question-source-json",
+        "question-source-xml",
+    ):
+        raise ValueError("Question evidence is local-only pending source-rights review")
     if m["schema"].startswith("terramind.sentinel-") or "sentinel_catalog_page" in m:
         raise ValueError("Sentinel product evidence is local-only pending source-rights review")
     if (
