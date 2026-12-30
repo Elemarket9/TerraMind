@@ -43,9 +43,9 @@ class TrainingDataTests(unittest.TestCase):
         rlvr_summary = training_data.export_jsonl([self.v], rlvr_out, fmt="rlvr")
 
         self.assertGreater(sft_summary["total_records"], 5)
-        self.assertEqual(sft_summary["by_category"]["live_empirical"], 3)
+        self.assertEqual(sft_summary["by_category"]["live_empirical"], len(live_empirical.STREAMS))
         self.assertGreater(rlvr_summary["total_records"], 5)
-        self.assertEqual(rlvr_summary["by_category"]["live_empirical"], 3)
+        self.assertEqual(rlvr_summary["by_category"]["live_empirical"], len(live_empirical.STREAMS))
 
         sft_lines = [json.loads(line) for line in sft_out.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(sft_lines), sft_summary["total_records"])

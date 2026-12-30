@@ -184,3 +184,39 @@ actions are initiated. A fixed window missed during downtime is visibly
 cannot be replaced by subsequent routine scans. Local status and discovery
 dossiers include the saved challenge references and outcomes. The CLI remains
 available for independently reviewed manual follow-up on other supported data.
+
+## NOAA NDBC buoy temperature adapter
+
+Acquire real NOAA National Data Buoy Center standard meteorological observations
+using a bounded HTTPS request, or reuse an existing verified SST summary:
+
+```sh
+SOURCE=$(python -m terramind --vault /path/to/vault buoy-acquire 46042)
+PLAN=$(python -m terramind --vault /path/to/vault eagle-eye-plan "$SOURCE")
+REPORT=$(python -m terramind --vault /path/to/vault eagle-eye-run "$PLAN")
+python -m terramind --vault /path/to/vault eagle-eye-results "$REPORT"
+python -m terramind --vault /path/to/vault eagle-eye-replay "$REPORT"
+```
+
+The adapter verifies the native source archive and uses the median of eligible
+WTMP readings per UTC hour. Hours containing only missing or range-flagged
+values remain absent. Coverage spans the first to last **reported** hour, not an
+assumed provider retention window; leading or trailing outages outside that
+archive are unknown. The axis is `utc-hourly-ndbc`, distinct from provider-day,
+six-minute coastal and native astronomical cadence axes. Hour tick = Gregorian
+ordinal day × 24 + UTC hour. Hourly observations from multiple distinct NDBC
+stations may be screened on shared support; no other measurement axis is
+silently resampled. Realtime measurements are locally range-filtered, not
+provider-certified. Different sampling frequencies may affect the hourly median.
+
+Later-observation CHALLENGER supports this source with station identity,
+axis/unit, original raw hash and fixed disjoint observation interval checks.
+Newly registered buoy questions remain available for manual follow-up; the
+existing automatic fixed-window queue is coastal-only. No real-world
+confirmation is inferred by repeating observations from the same buoy.
+
+On 2026-12-29 a live fetch from NOAA station 46042 returned 6,581 readings
+(6,410 eligible; 171 missing). The archive provided 1,103 of 1,103 reported
+hourly ticks. EAGLE EYE produced two exploratory research questions and
+reproduced its report from the archived source bytes. This is an implementation
+qualification exercise, not a confirmed oceanographic discovery.

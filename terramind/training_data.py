@@ -316,7 +316,19 @@ def extract_examples(vault: Vault, fmt: str = "sft") -> tuple[list[dict], dict]:
             counts["bio_discovery"] += 1
 
         elif schema == "terramind.live-empirical-report.v1":
+            # Verify the report against archived source bytes before deriving
+            # labels. Integrity of the manifest hash alone is not enough.
+            live_empirical.replay(vault, addr)
             stream = m.get("stream")
+            if stream == "noaa_coops_water_level" and m["algorithm"] == live_empirical.ALGORITHM:
+                # Do not teach from the historical provisional-data fallback.
+                if not m["summary"]["verified_usable"]:
+                    continue
+            license_text = (
+                "NOAA NDBC source terms require review; Apache-2.0 report"
+                if stream == "noaa_ndbc_temperature"
+                else "Source-specific terms require review; Apache-2.0 report"
+            )
             outcome = m.get("outcome")
             summary = m.get("summary", {})
             analysis = m.get("analysis", {})
@@ -347,7 +359,7 @@ def extract_examples(vault: Vault, fmt: str = "sft") -> tuple[list[dict], dict]:
                             "stream": stream,
                             "lane": "LIVE_EMPIRICAL",
                             "verdict": outcome,
-                            "license": "Public Domain / CC0 source + Apache-2.0 report",
+                            "license": license_text,
                         },
                     )
                 )
@@ -359,6 +371,7 @@ def extract_examples(vault: Vault, fmt: str = "sft") -> tuple[list[dict], dict]:
                         "LIVE_EMPIRICAL",
                         str(outcome),
                         {
+                            "source_terms": license_text,
                             "anomaly_count": analysis.get("anomaly_count"),
                             "challenger_winner": analysis.get("challenger_winner"),
                             "rolling_median_mae": analysis.get("rolling_median_mae"),

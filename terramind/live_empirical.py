@@ -20,6 +20,7 @@ from . import (
     anomaly,
     biodiversity_records as gbif,
     earthquakes,
+    ocean,
     ocean_observations as coops,
     online_research as online,
 )
@@ -28,12 +29,15 @@ from .invention import address, exact_int, keys, require, text
 
 SCHEMA = "terramind.live-empirical-report.v1"
 ALGORITHM = "barsack.live-empirical-challenger.v1"
+VERIFIED_ALGORITHM = "barsack.live-empirical-challenger.v2"
 STREAMS = (
     "gbif_biodiversity",
     "noaa_coops_water_level",
+    "noaa_ndbc_temperature",
     "usgs_earthquakes",
 )
 COOPS_STATION = "9414290"  # NOAA San Francisco, CA
+NDBC_STATION = "46042"  # NOAA Monterey buoy pilot; CLI supports other station IDs
 SCOPE = (
     "Bounded empirical observation screening using past-only rolling median/MAD "
     "baselines and chronological holdout error comparison. Exploratory anomaly "
@@ -181,6 +185,8 @@ def acquire(
         )
     if name == "noaa_coops_water_level":
         return _acquire_coops(vault, ref_date, timeout, fetcher)
+    if name == "noaa_ndbc_temperature":
+        return ocean.acquire(vault, NDBC_STATION, timeout, fetcher)
     if name == "gbif_biodiversity":
         # Use latest completed calendar year (capped at 2024 for archival stability if clock > 2025).
         target_year = min(ref_date.year - 1, 2024)
@@ -188,8 +194,9 @@ def acquire(
     raise ValueError(f"Unhandled live empirical stream: {name}")
 
 
-def derive(vault, name: str, dataset_ref: str) -> dict:
+def derive(vault, name: str, dataset_ref: str, algorithm=VERIFIED_ALGORITHM) -> dict:
     require(name in STREAMS and address(dataset_ref), "Invalid live empirical report input")
+    require(algorithm in (ALGORITHM, VERIFIED_ALGORITHM), "Unsupported live empirical algorithm")
     ds = vault.verify(dataset_ref)
 
     if name == "usgs_earthquakes":
@@ -217,7 +224,7 @@ def derive(vault, name: str, dataset_ref: str) -> dict:
         blob = vault.get(ds["rows"]["sha256"])
         parsed = [json.loads(line) for line in blob.splitlines() if line]
         usable_rows = [r for r in parsed if r.get("usable") and r.get("level_m") is not None]
-        if not usable_rows:
+        if not usable_rows and algorithm == ALGORITHM:
             usable_rows = [r for r in parsed if r.get("level_m") is not None]
         series = [(r["time_utc"], Decimal(r["level_m"])) for r in usable_rows]
         analysis = _series_analysis(series, window=120, min_history=30, threshold=Decimal("3.5"))
@@ -226,6 +233,8 @@ def derive(vault, name: str, dataset_ref: str) -> dict:
             if analysis["anomaly_count"] > 0
             else "NO_ANOMALIES_IN_WINDOW"
         )
+        if algorithm == VERIFIED_ALGORITHM and not analysis["evaluated"]:
+            outcome = "INSUFFICIENT_OBSERVATIONS"
         summary = {
             "station": ds["station"]["id"],
             "station_name": ds["station"]["name"],
@@ -233,6 +242,36 @@ def derive(vault, name: str, dataset_ref: str) -> dict:
             "observations_total": ds["counts"]["present"],
             "observations_usable": len(series),
             "verified_usable": ds["counts"]["usable"],
+        }
+    elif name == "noaa_ndbc_temperature":
+        require(
+            algorithm == VERIFIED_ALGORITHM
+            and ds["schema"] == ocean.SCHEMA
+            and ds["station"].lower() == NDBC_STATION,
+            "Expected configured NOAA NDBC buoy evidence",
+        )
+        first, stop, hourly = ocean.hourly_series(vault, dataset_ref)
+        # The archival report tracks coverage. EAGLE EYE performs the actual
+        # time-grid anomaly screen without bridging gaps; do not use event
+        # order as regularly spaced data here.
+        analysis = {
+            "evaluated": 0,
+            "zero_dispersion": 0,
+            "anomaly_count": 0,
+            "anomaly_candidates": [],
+            "holdout_points": 0,
+            "rolling_median_mae": None,
+            "persistence_mae": None,
+            "challenger_winner": "delegated_to_eagle_eye",
+        }
+        outcome = "ARCHIVE_RECORDED" if hourly else "INSUFFICIENT_OBSERVATIONS"
+        summary = {
+            "station": ds["station"],
+            "observations_total": ds["result"]["counts"]["rows"],
+            "observations_usable": ds["result"]["counts"]["eligible"],
+            "hourly_expected_within_archive": stop - first,
+            "hourly_eligible": len(hourly),
+            "quality": "realtime range-filtered; not provider-certified",
         }
     elif name == "gbif_biodiversity":
         require(ds["schema"] == gbif.SCHEMA, "Expected GBIF biodiversity manifest")
@@ -258,7 +297,7 @@ def derive(vault, name: str, dataset_ref: str) -> dict:
 
     return {
         "schema": SCHEMA,
-        "algorithm": ALGORITHM,
+        "algorithm": algorithm,
         "stream": name,
         "dataset": dataset_ref,
         "outcome": outcome,
@@ -272,11 +311,16 @@ def validate(m: dict) -> None:
     require(
         keys(m, "schema algorithm stream dataset outcome summary analysis scope")
         and m["schema"] == SCHEMA
-        and m["algorithm"] == ALGORITHM
+        and m["algorithm"] in (ALGORITHM, VERIFIED_ALGORITHM)
         and m["stream"] in STREAMS
         and address(m["dataset"])
         and m["outcome"]
-        in ("EMPIRICAL_ANOMALY_CANDIDATES", "NO_ANOMALIES_IN_WINDOW", "ARCHIVE_RECORDED")
+        in (
+            "EMPIRICAL_ANOMALY_CANDIDATES",
+            "NO_ANOMALIES_IN_WINDOW",
+            "ARCHIVE_RECORDED",
+            "INSUFFICIENT_OBSERVATIONS",
+        )
         and isinstance(m["summary"], dict)
         and isinstance(m["analysis"], dict)
         and exact_int(m["analysis"].get("anomaly_count"), 0, 25)
@@ -287,7 +331,7 @@ def validate(m: dict) -> None:
 
 def verify_links(vault, m: dict) -> None:
     require(
-        derive(vault, m["stream"], m["dataset"]) == m,
+        derive(vault, m["stream"], m["dataset"], m["algorithm"]) == m,
         "Live empirical report does not reproduce from archived dataset",
     )
 
