@@ -29,11 +29,48 @@ from .vault import IntegrityError, canonical, digest
 
 PLAN = "terramind.question-plan.v1"
 RECEIPT = "terramind.question-receipt.v1"
+PLAN_V2 = "terramind.question-plan.v2"
+RECEIPT_V2 = "terramind.question-receipt.v2"
 MAX_BYTES = 2 * 1024**2
 MAX_TOTAL_BYTES = 512 * 1024**2
 MAX_ATTEMPTS = 3
 PROVIDERS = ("crossref", "gbif", "openfda", "medlineplus")
-MAX_JOBS = 4 * len(PROVIDERS)
+NASA = "nasa_exoplanet"
+ALL_PROVIDERS = (*PROVIDERS, NASA)
+MAX_JOBS = 4 * len(ALL_PROVIDERS)
+NASA_ROW_LIMIT = 64
+NASA_FIELDS = (
+    "pl_name",
+    "hostname",
+    "pl_refname",
+    "pl_orbper",
+    "pl_orbpererr1",
+    "pl_orbpererr2",
+    "pl_orbperlim",
+    "pl_orbsmax",
+    "pl_orbsmaxerr1",
+    "pl_orbsmaxerr2",
+    "pl_orbsmaxlim",
+    "st_mass",
+    "st_masserr1",
+    "st_masserr2",
+    "st_masslim",
+)
+NASA_MEASUREMENTS = {
+    "orbital_period_days": "pl_orbper",
+    "semi_major_axis_au": "pl_orbsmax",
+    "host_mass_solar": "st_mass",
+}
+ASTRO_CUE = re.compile(
+    r"\b(?:orbit(?:al|s)?|planet(?:ary|s)?|exoplanets?|semi-?major axis|host star|stellar mass)\b"
+)
+# Catalogue-like naming conventions, not a list of answer entities. Generic
+# astronomy cues also route names with no catalogue prefix.
+ASTRO_DESIGNATION = re.compile(
+    r"(?:kepler|k2|toi|tic|hd|hip|wasp|hat-p|hats|gj|gliese|trappist|lhs|ogle|kmt|moa|tres|corot|ngts|kelt|ross)"
+    r"[- ]?[0-9][a-z0-9.-]*(?: [a-z0-9.-]+)*"
+)
+
 ROW_LIMIT = 5
 SCOPE = (
     "Source acquisition and candidate identity only; bibliographic metadata, "
@@ -142,11 +179,24 @@ def candidates(question):
 
 
 def request_spec(provider, term):
-    if provider not in PROVIDERS or not re.fullmatch(
+    if provider not in ALL_PROVIDERS or not re.fullmatch(
         r"[a-z0-9]+(?:[-.][a-z0-9]+)*(?: [a-z0-9]+(?:[-.][a-z0-9]+)*){0,5}", term
     ):
         raise ValueError("Unapproved question source or candidate")
-    if provider == "crossref":
+    if provider == NASA:
+        # A fixed projection and predicate, with strictly grammar-validated
+        # public names (no quotes, SQL tokens, operators or wildcards supplied
+        # by the user). Case folding occurs in the exact comparison.
+        query = (
+            f"select top {NASA_ROW_LIMIT + 1} {','.join(NASA_FIELDS)} from ps "
+            f"where default_flag=1 and (lower(pl_name) = '{term}' "
+            f"or lower(hostname) = '{term}') order by pl_name"
+        )
+        url = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?" + urlencode(
+            {"query": query, "format": "json"}
+        )
+        kind = "PLANETARY_CATALOGUE_RECORD"
+    elif provider == "crossref":
         url = "https://api.crossref.org/works?" + urlencode(
             {
                 "query.bibliographic": term,
@@ -179,7 +229,18 @@ def request_spec(provider, term):
     return {"provider": provider, "term": term, "url": url, "kind": kind}
 
 
-def _plan(question, created_at):
+def _astro_terms(question, terms):
+    cue = ASTRO_CUE.search(question.lower()) is not None
+    # Keep a designation even if there is no explicit scientific keyword.
+    # With a cue present, non-method phrases can be exact NASA name candidates.
+    return [
+        term
+        for term in terms
+        if ASTRO_DESIGNATION.fullmatch(term) or (cue and not ASTRO_CUE.search(term))
+    ]
+
+
+def _plan(question, created_at, schema=None):
     terms = candidates(question)
     jobs = []
     for t in terms:
@@ -191,8 +252,17 @@ def _plan(question, created_at):
                 except ValueError:
                     continue
             jobs.append(request_spec(provider, t))
+    astro_terms = _astro_terms(question, terms)
+    if schema is None:
+        schema = PLAN_V2 if astro_terms else PLAN
+    if schema == PLAN_V2:
+        if not astro_terms:
+            raise IntegrityError("V2 question requires a scoped astronomy lookup")
+        jobs.extend(request_spec(NASA, t) for t in astro_terms)
+    elif schema != PLAN:
+        raise IntegrityError("Unknown question plan version")
     return {
-        "schema": PLAN,
+        "schema": schema,
         "question": question,
         "created_at": created_at,
         "candidates": terms,
@@ -206,13 +276,13 @@ def freeze(vault, question):
 
 def load_plan(vault, ref):
     p = json.loads(vault.get(ref))
-    if not isinstance(p, dict) or p.get("schema") != PLAN:
+    if not isinstance(p, dict) or p.get("schema") not in (PLAN, PLAN_V2):
         raise IntegrityError("Invalid question plan")
     try:
         ts = datetime.fromisoformat(p["created_at"])
         if ts.tzinfo is None or ts.utcoffset() is None:
             raise ValueError("Missing timestamp timezone")
-        expected = _plan(p["question"], p["created_at"])
+        expected = _plan(p["question"], p["created_at"], p["schema"])
     except (KeyError, TypeError, ValueError) as exc:
         raise IntegrityError("Invalid question plan") from exc
     if p != expected or digest(canonical(expected)) != ref:
@@ -241,11 +311,95 @@ def _record(identity, title, names, term, kind, **extra):
     }
 
 
+def _nasa_measurement(row, field):
+    value, upper, lower, limit = (
+        row[field],
+        row[field + "err1"],
+        row[field + "err2"],
+        row[field + "lim"],
+    )
+    try:
+        valid = all(
+            x is None or (type(x) in (int, float) and math.isfinite(x))
+            for x in (value, upper, lower)
+        )
+    except OverflowError:
+        valid = False
+    if not valid:
+        raise IntegrityError("Invalid NASA numeric value")
+    if (
+        value is not None
+        and value <= 0
+        or upper is not None
+        and upper < 0
+        or lower is not None
+        and lower > 0
+        or limit is not None
+        and (type(limit) is not int or limit not in (-1, 0, 1))
+    ):
+        raise IntegrityError("Invalid NASA value/uncertainty/limit semantics")
+    if value is None and (upper is not None or lower is not None):
+        raise IntegrityError("NASA uncertainty without a parameter value")
+    return {"value": value, "error_upper": upper, "error_lower": lower, "limit_flag": limit}
+
+
+def _parse_nasa(spec, body):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise IntegrityError("Duplicate field in NASA catalogue row")
+            result[key] = value
+        return result
+
+    rows = json.loads(body, object_pairs_hook=unique)
+    if not isinstance(rows, list) or len(rows) > NASA_ROW_LIMIT:
+        raise IntegrityError("NASA catalogue overflow or malformed response")
+    records, seen = [], set()
+    term = spec["term"]
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != set(NASA_FIELDS):
+            raise IntegrityError("Unexpected NASA catalogue columns")
+        names = [row["pl_name"], row["hostname"]]
+        if any(not isinstance(n, str) or not n.strip() or len(n) > 120 for n in names):
+            raise IntegrityError("Invalid NASA names")
+        planet, host = names
+        if planet.casefold() in seen:
+            raise IntegrityError("Duplicate NASA default planet row")
+        seen.add(planet.casefold())
+        if term == planet.casefold():
+            match = "EXACT_PLANET_NAME"
+        elif term == host.casefold():
+            match = "EXACT_HOST_NAME"
+        else:
+            raise IntegrityError("NASA catalogue row does not match requested name")
+        ref = row["pl_refname"]
+        if ref is not None and (not isinstance(ref, str) or len(ref) > 2048):
+            raise IntegrityError("Invalid NASA reference label")
+        records.append(
+            {
+                "identity": planet,
+                "title": planet,
+                "names": names,
+                "kind": spec["kind"],
+                "match": match,
+                "host_name": host,
+                "reference": health.plain(ref, 512) if ref else None,
+                "measurements": {
+                    unit: _nasa_measurement(row, f) for unit, f in NASA_MEASUREMENTS.items()
+                },
+            }
+        )
+    return records
+
+
 def parse(spec, body):
     if spec != request_spec(spec["provider"], spec["term"]):
         raise IntegrityError("Unapproved question request")
     if not isinstance(body, bytes) or not 0 < len(body) <= MAX_BYTES:
         raise IntegrityError("Source payload exceeds bound")
+    if spec["provider"] == NASA:
+        return _parse_nasa(spec, body)
     if spec["provider"] == "medlineplus":
         try:
             parsed = health.parse(health.spec_for(spec["term"]), body)
@@ -440,7 +594,7 @@ def fetch(spec, timeout):
         raise FetchError("transport-error", True) from exc
 
 
-def _archive(vault, spec, body, headers, started):
+def _archive(vault, spec, body, headers, started, archive_bytes=MAX_TOTAL_BYTES):
     return vault.publish_bounded_acquisition(
         body,
         {
@@ -467,7 +621,7 @@ def _archive(vault, spec, body, headers, started):
             "byte_size": len(body),
             "sha256": digest(body),
         },
-        MAX_TOTAL_BYTES,
+        archive_bytes,
     )
 
 
@@ -524,7 +678,7 @@ def _receipt(vault, plan, index, acquisition):
     except (ValueError, RecursionError):
         records, error = [], "source-validation-failed"
     return {
-        "schema": RECEIPT,
+        "schema": RECEIPT_V2 if spec["provider"] == NASA else RECEIPT,
         "plan": plan,
         "job_index": index,
         "acquisition": acquisition,
@@ -535,7 +689,7 @@ def _receipt(vault, plan, index, acquisition):
 
 def replay(vault, ref):
     r = json.loads(vault.get(ref))
-    if not isinstance(r, dict) or r.get("schema") != RECEIPT:
+    if not isinstance(r, dict) or r.get("schema") not in (RECEIPT, RECEIPT_V2):
         raise IntegrityError("Invalid question receipt")
     rebuilt = _receipt(vault, r["plan"], r["job_index"], r["acquisition"])
     if digest(canonical(rebuilt)) != ref:
@@ -580,12 +734,23 @@ def _download(spec, timeout, fetcher):
     return started, *fetcher(spec, timeout)
 
 
-def run(vault, ref, *, limit=MAX_JOBS, timeout=15, fetcher=fetch, clock=time.time):
+def run(
+    vault,
+    ref,
+    *,
+    limit=MAX_JOBS,
+    timeout=15,
+    fetcher=fetch,
+    clock=time.time,
+    archive_bytes=MAX_TOTAL_BYTES,
+):
     if (
         type(limit) is not int
         or not 1 <= limit <= MAX_JOBS
         or type(timeout) is not int
         or not 2 <= timeout <= 30
+        or type(archive_bytes) is not int
+        or archive_bytes <= 0
     ):
         raise ValueError("Invalid question acquisition budget")
     p = load_plan(vault, ref)
@@ -599,7 +764,7 @@ def run(vault, ref, *, limit=MAX_JOBS, timeout=15, fetcher=fetch, clock=time.tim
         status(vault, ref, db=db)
         # At most one in-flight request per provider; SQLite and Vault writes
         # stay on the runner thread, preserving each completed response.
-        with ThreadPoolExecutor(max_workers=len(PROVIDERS)) as pool:
+        with ThreadPoolExecutor(max_workers=len(ALL_PROVIDERS)) as pool:
             remaining = limit
             while remaining > 0:
                 available = {}
@@ -634,7 +799,7 @@ def run(vault, ref, *, limit=MAX_JOBS, timeout=15, fetcher=fetch, clock=time.tim
                     receipt, due, error = None, 0, None
                     try:
                         started, body, headers = future.result()
-                        acquisition = _archive(vault, spec, body, headers, started)
+                        acquisition = _archive(vault, spec, body, headers, started, archive_bytes)
                         rebuilt = _receipt(vault, ref, idx, acquisition)
                         receipt = vault.put(canonical(rebuilt))
                         error = rebuilt["error"]
@@ -734,9 +899,21 @@ def status(vault, ref, db=None):
             for rec in r["records"]
             if rec["match"] == "EXACT_NAME"
         }
+        nasa_names = {
+            (
+                rec["match"],
+                rec["identity"] if rec["match"] == "EXACT_PLANET_NAME" else rec["host_name"],
+            )
+            for r in jobs
+            if r["provider"] == NASA
+            for rec in r["records"]
+        }
         pending = any(r["state"] == "PENDING" for r in jobs)
-        if len(exact) > 1:
+        if len(exact) + len(nasa_names) > 1:
             state = "AMBIGUOUS_REGISTRY_MATCHES"
+        elif len(nasa_names) == 1:
+            match, _ = next(iter(nasa_names))
+            state = match + "_CANDIDATE"
         elif len(exact) == 1:
             state = "EXACT_REGISTRY_NAME_CANDIDATE"
         elif pending:
@@ -750,6 +927,12 @@ def status(vault, ref, db=None):
         "entities": entities,
         "jobs": results,
         "complete": all(r["state"] != "PENDING" for r in results),
-        "scope": SCOPE,
+        "scope": SCOPE
+        + (
+            " NASA default literature-catalogue parameter values are not independent raw observations;"
+            " catalogue parameters can be model-derived and are not independent Kepler-law validation."
+            if p["schema"] == PLAN_V2
+            else ""
+        ),
         "scientific_verdict": "INSUFFICIENT_EVIDENCE_FOR_RELATIONSHIP",
     }

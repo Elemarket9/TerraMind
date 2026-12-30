@@ -74,3 +74,46 @@ These receipt addresses refer to the local live test Vault and do not ship
 with this repository. Use the live commands above to create and replay your own
 receipts. The deterministic unit tests check software behavior; they do not
 replace live retrieval, or demonstrate scientific discovery capabilities.
+
+## Phase 2: planetary catalogue evidence
+
+For an astronomy question with an explicit catalogue-style designation (such as
+`TRAPPIST-1` or `Kepler-22 b`), or an astronomy cue plus a candidate name, new
+question plans use schema v2 and add a fixed NASA Exoplanet Archive TAP request.
+Version 1 plans and receipts remain replayable. The NASA adapter queries exact
+case-insensitive planet names or host names in the literature-based `ps` table,
+with `default_flag=1`, not arbitrary SQL or fuzzy astronomical identity. It
+retrieves at most 64 planetary records; a 65th row signals overflow, which is
+rejected rather than silently treated as a complete host catalogue.
+
+```sh
+PLAN=$(terramind --vault ./question-evidence question-plan "What is the orbital period pattern of TRAPPIST-1?")
+terramind --vault ./question-evidence question-run "$PLAN"
+terramind --vault ./question-evidence question-status "$PLAN"
+```
+
+Exact planet matches and exact host matches are distinct candidates. Seven planets
+on the same exact host are not seven competing host identities. Each record
+contains the planet and host names, a plain source-reference label, catalogue
+orbital period (days), semi-major axis (AU), host-star mass (solar masses),
+asymmetric uncertainties, and source limit flags. Unknown values remain null.
+The original provider response, including the reference link, is archived and
+replayed; links are inert. These are literature-catalogue parameter values, **not
+independent raw observations**; some can be model-derived, including semi-major
+axis. Do not use them as independent confirmation of Kepler's law or a new
+discovery. The source adapter does not itself test a pattern or claim novelty.
+Additional or unsupported name variants need more capable entity linkage.
+
+Live run on 30 December 2026:
+
+- “What is TRAPPIST-1?”: NASA returned all seven exact-host planet records;
+  periods from Agol et al. 2021 range from 1.510826 to 18.772866 days, and
+  reported period uncertainties are retained. All five source jobs completed.
+  NASA receipt: `e0aa018f22d771a98981db8c4c11b50fddb68d8b6343aff52bbc31a747bffa95`.
+- “What is the orbital period pattern of TRAPPIST-1?”: all nine source jobs
+  completed and NASA returned seven exact-host planet records. The acquisition
+  report explicitly did not claim a verified physical relationship.
+  NASA receipt: `1f330ce045552f260123335f6feb459f2b1fac1f2abc289e52ab79304d2e0ccd`.
+
+These receipt addresses refer to the development Vault, not bundled repository
+fixtures. Run the commands locally to obtain and replay current provider data.
