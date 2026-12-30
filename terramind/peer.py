@@ -164,6 +164,7 @@ def policy_check(m, noncommercial=False):
         "terramind.preclinical-evidence-benchmark.v1",
         "terramind.reference-factorial-proposal.v1",
         "terramind.reference-factorial-report.v1",
+        "terramind.reference-factorial-report.v2",
     ):
         raise ValueError("Research references are local-only pending source-rights review")
     if m["schema"].startswith("terramind.question-") or m.get("format") in (

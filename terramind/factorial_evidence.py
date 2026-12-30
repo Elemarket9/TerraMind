@@ -7,11 +7,12 @@ pathogen, chemical-toxicity, organism engineering or clinical optimization.
 from __future__ import annotations
 
 import argparse
+import io
+import json
 from collections import defaultdict
 from fractions import Fraction
 from itertools import combinations, product
-import io
-import json
+from math import comb
 from pathlib import Path
 
 from .vault import IntegrityError, Vault, canonical, digest
@@ -26,7 +27,10 @@ SOURCE = {
     "canonical_measurements_sha256": "0799ca92aa746e982704f5fefe7a9bf342f516a562e24c27359b91fb7fd069b2",
 }
 PROPOSAL = "terramind.reference-factorial-proposal.v1"
-REPORT = "terramind.reference-factorial-report.v1"
+# Existing proposal bytes remain valid. Report v1 is replay-only; new
+# challenges use v2 to distinguish unattainable thresholds from a null result.
+REPORT_V1 = "terramind.reference-factorial-report.v1"
+REPORT = "terramind.reference-factorial-report.v2"
 MODEL = "plant.reference-uptake-factorial.v1"
 SCOPE = (
     "Observed grass carbon dioxide uptake under two environmental factors; "
@@ -151,6 +155,33 @@ def directional_p(chilled, nonchilled, direction):
     return Fraction(extreme, total)
 
 
+def permutation_resolution(n_chilled, n_nonchilled, comparisons):
+    """Best possible p-value resolution, not a power estimate.
+
+    The observed labeling is included among the exact permutations, so at
+    least one assignment must be equally or more extreme. Ties can only make
+    the attainable p-value larger. Neither effect magnitudes nor holdout
+    outcomes enter this design diagnostic.
+    """
+    if not all(type(n) is int and n > 0 for n in (n_chilled, n_nonchilled, comparisons)):
+        raise IntegrityError("Positive independent group and comparison counts required")
+    assignments = comb(n_chilled + n_nonchilled, n_chilled)
+    raw_floor = Fraction(1, assignments)
+    adjusted_floor = min(Fraction(1), raw_floor * comparisons)
+    return {
+        "label_assignments": assignments,
+        "family_comparisons": comparisons,
+        "minimum_theoretical_conditional_p_exact": str(raw_floor),
+        "minimum_theoretical_bonferroni_p_exact": str(adjusted_floor),
+        "alpha_exact": str(ALPHA),
+        "threshold_attainable_by_resolution": adjusted_floor <= ALPHA,
+        "scope": (
+            "Lower bound under exact directional label permutations, not a power "
+            "estimate or evidence that the null is true; ties can increase the minimum."
+        ),
+    }
+
+
 def uncertainty(chilled, nonchilled):
     """Descriptive exact enumerated plant bootstrap, plus leave-one-unit-out range."""
     resampled = sorted(
@@ -227,13 +258,20 @@ def discover(units):
     }
 
 
-def evaluate(units, proposal):
+def evaluate(units, proposal, *, report_schema=REPORT):
+    if report_schema not in (REPORT_V1, REPORT):
+        raise IntegrityError("Unknown factorial report version")
     if canonical(proposal) != canonical(discover(units)):
         raise IntegrityError("DREAM proposal does not reproduce from discovery only")
     results = []
     for h in proposal["hypotheses"]:
         arms, nonchilled, chilled, measured = observed_arms(
             units, HOLDOUT, h["comparison_concentration"]
+        )
+        resolution = (
+            permutation_resolution(len(chilled), len(nonchilled), len(proposal["hypotheses"]))
+            if report_schema == REPORT
+            else None
         )
         direction = h["direction"]
         train_effect = Fraction(h["training_interaction_tenths_exact"])
@@ -251,30 +289,35 @@ def evaluate(units, proposal):
             "passes_multiplicity_threshold": adjusted_p <= ALPHA,
         }
         status = "SUPPORTED_WITHIN_REFERENCE_EXPERIMENT" if all(tests.values()) else "NOT_SUPPORTED"
-        results.append(
-            {
-                "hypothesis": h["id"],
-                "comparison_concentration": h["comparison_concentration"],
-                "verdict": status,
-                "checks": tests,
-                "independent_plants_per_chilling_group": [len(nonchilled), len(chilled)],
-                "observed_four_arm_means": {k: number(v) for k, v in arms.items()},
-                "discovery_interaction": number(train_effect),
-                "holdout_interaction": number(measured),
-                "no_interaction_prediction_absolute_error": number(base_error),
-                "frozen_discovery_interaction_prediction_absolute_error": number(candidate_error),
-                "descriptive_plant_bootstrap_percentile_range": [number(v) for v in boot],
-                "bootstrap_resamples": n_boot,
-                "leave_one_plant_range": [number(v) for v in loo],
-                "conditional_permutation_p": float(raw_p),
-                "bonferroni_adjusted_p": float(adjusted_p),
-            }
-        )
+        if resolution is not None and not resolution["threshold_attainable_by_resolution"]:
+            status = "INSUFFICIENT_DESIGN_RESOLUTION"
+        result = {
+            "hypothesis": h["id"],
+            "comparison_concentration": h["comparison_concentration"],
+            "verdict": status,
+            "checks": tests,
+            "independent_plants_per_chilling_group": [len(nonchilled), len(chilled)],
+            "observed_four_arm_means": {k: number(v) for k, v in arms.items()},
+            "discovery_interaction": number(train_effect),
+            "holdout_interaction": number(measured),
+            "no_interaction_prediction_absolute_error": number(base_error),
+            "frozen_discovery_interaction_prediction_absolute_error": number(candidate_error),
+            "descriptive_plant_bootstrap_percentile_range": [number(v) for v in boot],
+            "bootstrap_resamples": n_boot,
+            "leave_one_plant_range": [number(v) for v in loo],
+            "conditional_permutation_p": float(raw_p),
+            "bonferroni_adjusted_p": float(adjusted_p),
+        }
+        if resolution is not None:
+            result["permutation_resolution"] = resolution
+        results.append(result)
     return results
 
 
-def summarize(results):
-    return {
+def summarize(results, *, report_schema=REPORT):
+    if report_schema not in (REPORT_V1, REPORT):
+        raise IntegrityError("Unknown factorial report version")
+    summary = {
         "assessed": len(results),
         "supported_in_scope": sum(
             r["verdict"] == "SUPPORTED_WITHIN_REFERENCE_EXPERIMENT" for r in results
@@ -283,6 +326,12 @@ def summarize(results):
         "readiness": "BLOCKED_UNBOUND_BIOLOGICAL_ENDPOINT",
         "clinical_or_therapeutic_validation": "NOT_ESTABLISHED",
     }
+    if report_schema == REPORT:
+        summary["insufficient_design_resolution"] = sum(
+            r["verdict"] == "INSUFFICIENT_DESIGN_RESOLUTION" for r in results
+        )
+        summary["not_supported"] = sum(r["verdict"] == "NOT_SUPPORTED" for r in results)
+    return summary
 
 
 def propose(vault, raw, measurements=None):
@@ -308,11 +357,11 @@ def load_proposal(vault, reference):
     return units, p
 
 
-def make_report(vault, reference):
+def make_report(vault, reference, *, report_schema=REPORT):
     units, p = load_proposal(vault, reference)
-    results = evaluate(units, p)
+    results = evaluate(units, p, report_schema=report_schema)
     return {
-        "schema": REPORT,
+        "schema": report_schema,
         "model": MODEL,
         "scope": SCOPE,
         "source": SOURCE,
@@ -327,7 +376,7 @@ def make_report(vault, reference):
             "randomization not established here. Holdout is part of same experiment."
         ),
         "challenger": results,
-        "summary": summarize(results),
+        "summary": summarize(results, report_schema=report_schema),
     }
 
 
@@ -339,8 +388,8 @@ def verify(vault, reference):
     try:
         payload = vault.get(reference)
         result = json.loads(payload)
-        if result["schema"] != REPORT or payload != canonical(
-            make_report(vault, result["proposal"])
+        if result["schema"] not in (REPORT_V1, REPORT) or payload != canonical(
+            make_report(vault, result["proposal"], report_schema=result["schema"])
         ):
             raise IntegrityError("Factorial report does not reproduce")
     except (TypeError, KeyError, ValueError) as exc:
