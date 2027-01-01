@@ -206,3 +206,9 @@ For an unfamiliar public health topic, `terramind-learn ... ask "malaria and its
 
 See [malaria's source-grounded profile](docs/DISEASE_PROFILE.md) for explicit disease
 research coverage, real aggregate incidence and independently replayable source receipts.
+
+### Question-driven symbolic mechanics
+
+The [mechanics reasoning lane](docs/MECHANICS_REASONING.md) generates and independently
+checks hypothetical polynomial force equilibria for unsupported mechanics questions,
+with exact sign certificates and explicit formal-versus-empirical separation.

@@ -21,6 +21,7 @@ DESIGN = "terramind.question-descriptive-design.v1"
 PROPOSAL = "terramind.question-dream-proposal.v1"
 CHALLENGE = "terramind.question-challenge.v1"
 REPORT = "terramind.question-investigation.v1"
+REPORT_MECHANICS = "terramind.question-investigation.v2"
 MODEL = "catalogue.orbital-period-spacing.v1"
 SCOPE = (
     "Descriptive association in selected archived catalogue records only. A designation "
@@ -184,7 +185,7 @@ def dream(training, design_ref):
     }
 
 
-def _report(vault, snapshot_ref, *, publish):
+def _report(vault, snapshot_ref, *, publish, mechanics_enabled=True):
     snap = json.loads(vault.get(snapshot_ref))
     if digest(canonical(snap)) != snapshot_ref:
         raise IntegrityError("Noncanonical question evidence snapshot")
@@ -269,6 +270,40 @@ def _report(vault, snapshot_ref, *, publish):
             state=results["status"],
             reason=None,
         )
+    elif mechanics_enabled and reason == "NO_REGISTERED_CLAIM_TEST":
+        from . import mechanics_reasoning as mechanics
+
+        if mechanics.applicable(plan["question"]):
+            # This is a separate formal lane, not an experiment inferred from
+            # literature titles. Keep the source snapshot for provenance only.
+            protocol = mechanics.design(snapshot_ref)
+            design_ref = _object(vault, protocol, publish=publish)
+            proposal = mechanics.dream(protocol, design_ref)
+            proposal_ref = _object(vault, proposal, publish=publish)
+            results = mechanics.challenge(proposal, protocol)
+            challenge_ref = _object(
+                vault,
+                {
+                    "schema": CHALLENGE,
+                    "proposal": proposal_ref,
+                    "design": design_ref,
+                    "results": results,
+                    "scope": mechanics.SCOPE,
+                },
+                publish=publish,
+            )
+            out.update(
+                schema=REPORT_MECHANICS,
+                design=design_ref,
+                dream=proposal_ref,
+                challenger=challenge_ref,
+                assessment={
+                    k: v for k, v in results.items() if k not in ("proofs", "control_proofs")
+                },
+                state=results["status"],
+                reason="NO_EMPIRICAL_REALIZATION_EVIDENCE",
+                scope=mechanics.SCOPE,
+            )
     return _object(vault, out, publish=publish), out
 
 
@@ -279,9 +314,14 @@ def investigate(vault, question, *, state=None):
 
 def replay(vault, report_ref):
     saved = json.loads(vault.get(report_ref))
-    if not isinstance(saved, dict) or saved.get("schema") != REPORT:
+    if not isinstance(saved, dict) or saved.get("schema") not in (REPORT, REPORT_MECHANICS):
         raise IntegrityError("Expected a question investigation report")
-    expected, result = _report(vault, saved["evidence_snapshot"], publish=False)
+    expected, result = _report(
+        vault,
+        saved["evidence_snapshot"],
+        publish=False,
+        mechanics_enabled=saved["schema"] == REPORT_MECHANICS,
+    )
     if expected != report_ref or canonical(result) != vault.get(report_ref):
         raise IntegrityError("Question investigation report does not reproduce")
     return result
