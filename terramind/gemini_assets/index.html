@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TerraMind • Research Studio</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="identity">
+          <span class="orb">◉</span
+          ><span>TerraMind <small>RESEARCH STUDIO</small></span>
+        </div>
+        <span class="tag">Gemini · optional</span>
+      </header>
+      <section class="hero">
+        <p class="eyebrow">EVIDENCE BEFORE CONCLUSIONS</p>
+        <h1>Ask a question.<br />Test the answer.</h1>
+        <p>
+          Gemini proposes a test. TerraMind acquires real public observations,
+          runs a registered method and challenges the result independently.
+        </p>
+      </section>
+      <section class="card">
+        <h2>1. Define your question</h2>
+        <p>
+          Supported experiments: historical GHCN station weather associations.
+          Other environmental and astronomical questions may return reference
+          leads, not validated conclusions.
+        </p>
+        <label for="question">Public scientific question</label
+        ><textarea
+          id="question"
+          rows="3"
+          maxlength="200"
+          placeholder="Do hot days and cold nights move together at USW00026451 between 2008 and 2024?"
+        ></textarea>
+        <label class="check"
+          ><input type="checkbox" id="consent" /> My question contains only
+          public research information; send it to Gemini and archive the
+          research plan locally.</label
+        >
+        <button id="plan">Generate research plan</button>
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+      <section class="card" id="proposal" hidden>
+        <h2>2. Inspect the untested proposal</h2>
+        <p id="model" class="tag"></p>
+        <dl id="details"></dl>
+        <p class="muted">
+          Gemini has not established any scientific result. Check that station
+          IDs, dates and fields are exactly what you intended.
+        </p>
+        <label class="check"
+          ><input type="checkbox" id="approval" /> I approve this frozen plan
+          and its bounded public data retrieval.</label
+        ><button id="run" disabled>Acquire, test &amp; replay</button>
+      </section>
+      <section class="card" id="result" hidden>
+        <h2>3. Independent evidence report</h2>
+        <p id="verdict" class="verdict"></p>
+        <div id="metrics" class="metrics"></div>
+        <p id="limits" class="muted"></p>
+        <h3>Evidence identifiers</h3>
+        <dl id="evidence"></dl>
+        <button id="replay">Replay evidence offline</button
+        ><button id="download" class="secondary">Download report JSON</button>
+        <details>
+          <summary>Complete native report</summary>
+          <pre id="raw"></pre>
+        </details>
+      </section>
+      <section class="card" id="review-card" hidden>
+        <h2>4. Gemini evidence review</h2>
+        <p class="muted">
+          Ask Gemini to interpret the replayed public evidence and suggest a new
+          investigation. Its commentary is advisory; it cannot change the native verdict.
+        </p>
+        <label class="check"><input id="review-consent" type="checkbox" />
+          Share this public evidence packet with Gemini (one additional request).
+        </label>
+        <button id="review" disabled>Review evidence with Gemini</button>
+        <div id="review-result" hidden>
+          <p id="review-model" class="tag"></p>
+          <dl id="review-comments"></dl>
+          <p id="followup"></p>
+          <p id="review-scope" class="muted"></p>
+          <dl id="review-evidence"></dl>
+        </div>
+      </section>
+      <footer>
+        Local research preview · No model-generated code or medical advice · No
+        new discovery claimed.
+      </footer>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

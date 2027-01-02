@@ -1,5 +1,7 @@
 # TerraMind — Genesis
 
+**Optional Gemini Research Studio:** turn a public natural-language observation question into a reviewed, frozen native research plan. Gemini proposes; existing TerraMind validators acquire and independently replay the evidence. An optional second Gemini call reviews the verified evidence with cited facts and advisory follow-up suggestions. [Run the local prototype](docs/GEMINI_RESEARCH.md).
+
 **An open-source intelligence for the unknown.**
 
 TerraMind is an independent scientific discovery project. Its mission is to learn from observations, detect overlooked patterns, formulate falsifiable hypotheses, explore inventions across scientific and engineering domains, and issue evidence-based predictions and warnings. Anyone can challenge its conclusions. Neither human authority nor machine confidence substitutes for evidence.
