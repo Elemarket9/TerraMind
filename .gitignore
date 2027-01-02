@@ -234,3 +234,7 @@ harvester/build/
 
 # Local private observational source snapshots and evidence (never publish).
 runtime-expansion/
+
+# Local Gemini research evidence and credentials; never commit secrets.
+.terramind-gemini-vault/
+.env.*
