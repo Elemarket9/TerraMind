@@ -1,6 +1,6 @@
 # TerraMind — Genesis
 
-**Optional Gemini Research Studio:** turn a public natural-language observation question into a reviewed, frozen native research plan. Gemini proposes; existing TerraMind validators acquire and independently replay the evidence. [Run the local prototype](docs/GEMINI_RESEARCH.md).
+**Optional Gemini Research Studio:** turn a public natural-language observation question into a reviewed, frozen native research plan. Gemini proposes; existing TerraMind validators acquire and independently replay the evidence. An optional second Gemini call reviews the verified evidence with cited facts and advisory follow-up suggestions. [Run the local prototype](docs/GEMINI_RESEARCH.md).
 
 **An open-source intelligence for the unknown.**
 

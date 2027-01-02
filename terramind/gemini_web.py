@@ -12,10 +12,18 @@ from importlib.resources import files
 from pathlib import Path
 
 from . import gemini_research as research
+from . import gemini_review as reviewer
 from .vault import Vault
 
 
-def server(vault, harvester, *, port=8787, provider=research.call_gemini):
+def server(
+    vault,
+    harvester,
+    *,
+    port=8787,
+    provider=research.call_gemini,
+    review_provider=research._generate,
+):
     """The service is deliberately loopback only. No CORS or remote key entry."""
     if not 0 <= port <= 65535:
         raise ValueError("Invalid local port")
@@ -80,7 +88,7 @@ def server(vault, harvester, *, port=8787, provider=research.call_gemini):
             ):
                 self._reply(403, {"error": "Local same-origin session required"})
                 return
-            if self.path not in ("/api/plan", "/api/run", "/api/replay"):
+            if self.path not in ("/api/plan", "/api/run", "/api/replay", "/api/review"):
                 self._reply(404, {"error": "Not found"})
                 return
             if not guard.acquire(blocking=False):
@@ -121,6 +129,14 @@ def server(vault, harvester, *, port=8787, provider=research.call_gemini):
                     and research._hash(data["address"])
                 ):
                     result = {"report": research.replay(vault, data["address"])}
+                elif (
+                    self.path == "/api/review"
+                    and set(data) == {"address", "public_evidence"}
+                    and data["public_evidence"] is True
+                    and research._hash(data["address"])
+                ):
+                    ref, record = reviewer.review(vault, data["address"], provider=review_provider)
+                    result = {"review_sha256": ref, "review": record}
                 else:
                     raise ValueError("Explicit plan confirmation and valid request are required")
             except research.GeminiError as exc:

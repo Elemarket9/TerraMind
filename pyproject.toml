@@ -35,6 +35,7 @@ terramind-sentinel = "terramind.sentinel:main"
 terramind-sentinel-watch = "terramind.sentinel_watch:main"
 terramind-gemini = "terramind.gemini_research:main"
 terramind-gemini-web = "terramind.gemini_web:main"
+terramind-gemini-review = "terramind.gemini_review:main"
 
 [tool.setuptools.dynamic]
 version = {attr = "terramind.__version__"}

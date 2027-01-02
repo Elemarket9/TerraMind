@@ -3,6 +3,7 @@ const sessionToken = "__TERRAMIND_LOCAL_TOKEN__";
 const q = (id) => document.getElementById(id);
 let plan = null,
   report = null,
+  review = null,
   busy = false;
 function text(id, value) {
   q(id).textContent = value == null ? "" : String(value);
@@ -16,6 +17,7 @@ function buttons() {
   q("run").disabled =
     busy || !plan || !plan.plan.native_plan || !q("approval").checked;
   q("replay").disabled = busy || !report;
+  q("review").disabled = busy || !report || !q("review-consent").checked;
 }
 function list(id, entries) {
   const el = q(id);
@@ -56,6 +58,7 @@ async function operate(message, fn) {
   }
 }
 q("approval").addEventListener("change", buttons);
+q("review-consent").addEventListener("change", buttons);
 q("plan").onclick = () => {
   if (!q("consent").checked) {
     status(
@@ -67,6 +70,8 @@ q("plan").onclick = () => {
   operate("Waiting for Gemini to interpret the question…", async () => {
     plan = null;
     report = null;
+    clearReview();
+    q("review-card").hidden = true;
     q("proposal").hidden = true;
     q("result").hidden = true;
     q("approval").checked = false;
@@ -146,11 +151,13 @@ function render() {
   ]);
   text("raw", JSON.stringify(s, null, 2));
   q("result").hidden = false;
+  q("review-card").hidden = false;
 }
 q("run").onclick = () =>
   operate(
     "Acquiring verified sources, screening a frozen candidate and replaying the report. This can take several minutes…",
     async () => {
+      clearReview();
       report = await api("/api/run", {
         address: plan.plan_sha256,
         confirmed: q("approval").checked,
@@ -170,10 +177,41 @@ q("replay").onclick = () =>
       status("Exact report reproduced.");
     },
   );
+function clearReview() {
+  review = null;
+  q("review-consent").checked = false;
+  q("review-result").hidden = true;
+}
+q("review").onclick = () =>
+  operate("Gemini is reviewing the replayed evidence…", async () => {
+    review = await api("/api/review", {
+      address: report.report_sha256,
+      public_evidence: q("review-consent").checked,
+    });
+    const r = review.review,
+      p = r.gemini.proposal;
+    text("review-model", r.gemini.served_model || r.gemini.requested_model);
+    list(
+      "review-comments",
+      p.observations.map((row) => [
+        row.evidence_id + ": " + JSON.stringify(r.packet.facts[row.evidence_id]),
+        row.comment,
+      ]),
+    );
+    text("followup", "Suggested follow-up: " + p.followup.replaceAll("_", " "));
+    text("review-scope", r.scope);
+    list("review-evidence", [
+      ["Reviewed report", r.report],
+      ["Review SHA-256", review.review_sha256],
+    ]);
+    q("review-result").hidden = false;
+    status("Gemini review received; native evidence verdict unchanged.");
+    q("review-card").scrollIntoView({ behavior: "smooth" });
+  });
 q("download").onclick = () => {
   if (!report) return;
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+    new Blob([JSON.stringify(review ? { ...report, evidence_review: review } : report, null, 2)], { type: "application/json" }),
   );
   const a = document.createElement("a");
   a.href = url;

@@ -151,13 +151,18 @@ def _http(request, timeout):
 
 def call_gemini(question, *, model=None, timeout=45):
     """One bounded HTTPS call. No tools, retries, redirects, or credential persistence."""
+    return _generate(request_body(question), model=model, timeout=timeout)
+
+
+def _generate(body, *, model=None, timeout=45):
+    """Shared bounded transport for planning and evidence review."""
     model = _model_id(model or os.environ.get("TERRAMIND_GEMINI_MODEL", DEFAULT_MODEL))
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key or len(key) > 512 or any(not 33 <= ord(c) <= 126 for c in key):
         raise GeminiError("Configure a valid GEMINI_API_KEY in your local environment")
     if type(timeout) is not int or not 5 <= timeout <= 60:
         raise ValueError("Gemini timeout must be 5–60 seconds")
-    payload = canonical(request_body(question))
+    payload = canonical(body)
     request = Request(
         API + model + ":generateContent",
         data=payload,
@@ -188,7 +193,12 @@ def call_gemini(question, *, model=None, timeout=45):
     try:
         response = _json(raw)
         candidates = response["candidates"]
-        if len(candidates) != 1 or candidates[0].get("finishReason") != "STOP":
+        if len(candidates) != 1:
+            raise ValueError("Missing or ambiguous candidate")
+        finish = candidates[0].get("finishReason")
+        if finish == "MAX_TOKENS":
+            raise GeminiError("Gemini output budget exhausted; no proposal was accepted")
+        if finish != "STOP":
             raise ValueError("Incomplete or blocked response")
         parts = candidates[0]["content"]["parts"]
         # Do not retain chain-of-thought, tool calls or non-text payloads.
@@ -201,6 +211,8 @@ def call_gemini(question, *, model=None, timeout=45):
         served = response.get("modelVersion")
         if served is not None and (not isinstance(served, str) or not MODEL_ID.fullmatch(served)):
             raise ValueError("Invalid model version")
+    except GeminiError:
+        raise
     except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
         raise GeminiError("Gemini did not provide a complete structured proposal") from None
     return {

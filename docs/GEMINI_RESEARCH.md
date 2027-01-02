@@ -98,3 +98,25 @@ explicit station/date binding, independent native evidence gates, and
 browser API request protection. Fixtures verify software behavior, not a live
 provider response. A valid Gemini API key is needed for a genuine live
 end-to-end demonstration. No synthetic fallback exists in the runtime.
+
+## Review the independently replayed evidence with Gemini
+
+After the native report is created, the optional fourth browser stage sends a
+compact, replay-verified public evidence packet to Gemini. Gemini explains the
+native verdict and highlights limitations; it must cite existing evidence IDs,
+address the discovery status, and choose a bounded follow-up category. The UI
+displays the exact source fact alongside each comment. Commentary is explicitly
+advisory: binding each comment to an evidence ID does not prove its wording is
+correct. It cannot modify the native report or execute a follow-up.
+
+```sh
+python -m terramind.gemini_review --vault ./gemini-vault review REPORT_SHA256 --public-evidence
+python -m terramind.gemini_review --vault ./gemini-vault show REVIEW_SHA256
+```
+
+The second call is opt-in. It uses the same bounded transport and archives a
+separate review receipt, evidence packet and report hash. The show operation
+replays the native evidence and validates the stored review binding without
+calling Gemini again; it does not independently reproduce model commentary.
+A provider error leaves the native report intact. Only public observation
+data are sent, and the UI never exposes the API key.

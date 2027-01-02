@@ -72,6 +72,24 @@
           <pre id="raw"></pre>
         </details>
       </section>
+      <section class="card" id="review-card" hidden>
+        <h2>4. Gemini evidence review</h2>
+        <p class="muted">
+          Ask Gemini to interpret the replayed public evidence and suggest a new
+          investigation. Its commentary is advisory; it cannot change the native verdict.
+        </p>
+        <label class="check"><input id="review-consent" type="checkbox" />
+          Share this public evidence packet with Gemini (one additional request).
+        </label>
+        <button id="review" disabled>Review evidence with Gemini</button>
+        <div id="review-result" hidden>
+          <p id="review-model" class="tag"></p>
+          <dl id="review-comments"></dl>
+          <p id="followup"></p>
+          <p id="review-scope" class="muted"></p>
+          <dl id="review-evidence"></dl>
+        </div>
+      </section>
       <footer>
         Local research preview · No model-generated code or medical advice · No
         new discovery claimed.
